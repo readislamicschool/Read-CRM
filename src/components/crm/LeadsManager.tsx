@@ -49,6 +49,7 @@ import {
   SESSION_TYPE_LABELS,
 } from "@/lib/leads-constants";
 import { RoleGate } from "./RoleGate";
+import { TimeZoneSelect } from "./TimeZoneSelect";
 
 interface LeadsManagerProps {
   initialLeads: Lead[];
@@ -100,7 +101,7 @@ export function LeadsManager({
   const [guardianName, setGuardianName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
-  const [timezone, setTimezone] = useState("America/New_York");
+  const [timezone, setTimezone] = useState("");
   const [program, setProgram] = useState<ProgramType>("online_madrasa");
   const [batchSize, setBatchSize] = useState<BatchSizePreference>("micro_batch_1_5");
   const [source, setSource] = useState<LeadSource>("website");
@@ -171,6 +172,13 @@ export function LeadsManager({
 
   async function handleCreateInquiry(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!timezone.trim()) {
+      setBanner({
+        type: "error",
+        text: "Please select the student or parent time zone.",
+      });
+      return;
+    }
     setBanner(null);
     setSubmitting(true);
 
@@ -273,6 +281,7 @@ export function LeadsManager({
       setGuardianName("");
       setPhone("");
       setEmail("");
+      setTimezone("");
       setNotes("");
       setProgram("online_madrasa");
       setBatchSize("micro_batch_1_5");
@@ -1051,34 +1060,30 @@ export function LeadsManager({
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-xs font-medium text-slate-700">
-                    Timezone
-                  </label>
-                  <input
-                    type="text"
-                    value={timezone}
-                    onChange={(e) => setTimezone(e.target.value)}
-                    className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-base focus:border-indigo-500 focus:outline-none sm:text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700">
-                    Source
-                  </label>
-                  <select
-                    value={source}
-                    onChange={(e) => setSource(e.target.value as LeadSource)}
-                    className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-2 py-2 text-base focus:border-indigo-500 focus:outline-none sm:text-sm"
-                  >
-                    {LEAD_SOURCE_OPTIONS.map((s) => (
-                      <option key={s.value} value={s.value}>
-                        {s.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+              <div className="sm:col-span-2">
+                <TimeZoneSelect
+                  value={timezone}
+                  onChange={setTimezone}
+                  required
+                  placeholder="Select student / parent time zone..."
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700">
+                  Inquiry Source
+                </label>
+                <select
+                  value={source}
+                  onChange={(e) => setSource(e.target.value as LeadSource)}
+                  className="mt-1 min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-base focus:border-indigo-500 focus:outline-none sm:text-sm"
+                >
+                  {LEAD_SOURCE_OPTIONS.map((s) => (
+                    <option key={s.value} value={s.value}>
+                      {s.label}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
 

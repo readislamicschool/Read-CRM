@@ -46,13 +46,14 @@ export async function POST(request: Request) {
     !body?.student_name?.trim() ||
     !body?.guardian_name?.trim() ||
     !body?.phone?.trim() ||
+    !body?.timezone?.trim() ||
     !body?.program ||
     !body?.batch_size
   ) {
     return NextResponse.json(
       {
         error:
-          "student_name, guardian_name, phone, program, and batch_size are required",
+          "student_name, guardian_name, phone, timezone, program, and batch_size are required",
       },
       { status: 400 }
     );
@@ -96,7 +97,7 @@ export async function POST(request: Request) {
       guardian_name: body.guardian_name.trim(),
       email: body.email?.trim() || null,
       phone: body.phone.trim(),
-      timezone: body.timezone?.trim() || "America/New_York",
+      timezone: body.timezone.trim(),
       program: body.program,
       batch_size: body.batch_size,
       source: body.source ?? "website",
