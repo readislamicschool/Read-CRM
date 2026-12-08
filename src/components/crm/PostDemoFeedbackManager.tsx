@@ -255,7 +255,7 @@ export function PostDemoFeedbackManager({
                   value={selectedSessionId}
                   onChange={(e) => handleSelectSession(e.target.value)}
                   required
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                  className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm"
                 >
                   <option value="">Choose a scheduled session...</option>
                   {pendingSessions.map((s) => {
@@ -302,12 +302,12 @@ export function PostDemoFeedbackManager({
                         key={score}
                         type="button"
                         onClick={() => setEngagement(score)}
-                        className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border text-sm font-semibold transition ${engagement >= score
+                        className={`inline-flex h-11 w-11 items-center justify-center rounded-xl border text-sm font-semibold transition active:scale-95 ${engagement >= score
                             ? "border-amber-400 bg-amber-50 text-amber-700"
                             : "border-slate-200 bg-white text-slate-400"
                           }`}
                       >
-                        <Star className="h-4 w-4 fill-current" />
+                        <Star className="h-4.5 w-4.5 fill-current" />
                       </button>
                     ))}
                     <span className="ml-1 text-xs font-medium text-slate-600">
@@ -326,7 +326,7 @@ export function PostDemoFeedbackManager({
                     value={levelAssessment}
                     onChange={(e) => setLevelAssessment(e.target.value)}
                     placeholder="e.g., Recognizes letters; ready for Madd rules"
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-base sm:text-sm"
                   />
                 </div>
 
@@ -339,7 +339,7 @@ export function PostDemoFeedbackManager({
                     onChange={(e) =>
                       setRecommendedProgram(e.target.value as ProgramType)
                     }
-                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                    className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm"
                   >
                     {PROGRAM_OPTIONS.map((p) => (
                       <option key={p.value} value={p.value}>
@@ -360,7 +360,7 @@ export function PostDemoFeedbackManager({
                         e.target.value as BatchSizePreference
                       )
                     }
-                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                    className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm"
                   >
                     {BATCH_SIZE_OPTIONS.map((b) => (
                       <option key={b.value} value={b.value}>
@@ -375,17 +375,26 @@ export function PostDemoFeedbackManager({
                 <label className="block text-xs font-medium text-slate-700">
                   Post-Demo Outcome *
                 </label>
-                <select
-                  value={outcome}
-                  onChange={(e) => setOutcome(e.target.value as PostDemoOutcome)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-                >
+                <div className="mt-1.5 grid gap-2 sm:grid-cols-2">
                   {POST_DEMO_OUTCOME_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setOutcome(opt.value)}
+                      className={`min-h-[44px] rounded-xl border px-3 py-2 text-left text-xs font-semibold transition ${
+                        outcome === opt.value
+                          ? opt.value === "rejected"
+                            ? "border-rose-500 bg-rose-50 text-rose-800"
+                            : opt.value === "transfer_dirasa"
+                            ? "border-teal-600 bg-teal-50 text-teal-900"
+                            : "border-indigo-600 bg-indigo-50 text-indigo-900"
+                          : "border-slate-300 bg-white text-slate-700"
+                      }`}
+                    >
                       {opt.label}
-                    </option>
+                    </button>
                   ))}
-                </select>
+                </div>
               </div>
 
               {outcome === "rejected" && (
@@ -398,7 +407,7 @@ export function PostDemoFeedbackManager({
                     onChange={(e) =>
                       setRejectionReason(e.target.value as RejectionReason)
                     }
-                    className="mt-1 w-full rounded-lg border border-rose-300 bg-rose-50/40 px-3 py-2 text-sm"
+                    className="mt-1 min-h-[44px] w-full rounded-xl border border-rose-300 bg-rose-50/40 px-3 py-2 text-base sm:text-sm"
                   >
                     {REJECTION_REASONS.map((r) => (
                       <option key={r.value} value={r.value}>
@@ -410,23 +419,23 @@ export function PostDemoFeedbackManager({
               )}
 
               {willAutoRoutedirasa && (
-                <div className="flex items-center gap-2 rounded-lg border border-teal-200 bg-teal-50 px-3.5 py-2.5 text-xs font-medium text-teal-800">
+                <div className="flex items-center gap-2 rounded-xl border border-teal-200 bg-teal-50 px-3.5 py-2.5 text-xs font-medium text-teal-800">
                   <ArrowRightLeft className="h-4 w-4 shrink-0" />
-                  1-on-1 requirement detected — submitting this evaluation will automatically transfer this student to dirasa.
+                  1-on-1 requirement detected — submitting this evaluation will automatically transfer this student to Dirasa.
                 </div>
               )}
 
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-3.5 sm:grid-cols-2">
                 <div>
                   <label className="block text-xs font-medium text-slate-700">
                     Teacher Notes
                   </label>
                   <textarea
-                    rows={3}
+                    rows={2}
                     value={teacherNotes}
                     onChange={(e) => setTeacherNotes(e.target.value)}
                     placeholder="Pronunciation strengths, attention span, curriculum notes..."
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-base sm:text-sm"
                   />
                 </div>
                 <div>
@@ -434,11 +443,11 @@ export function PostDemoFeedbackManager({
                     Parent / Guardian Feedback
                   </label>
                   <textarea
-                    rows={3}
+                    rows={2}
                     value={parentFeedback}
                     onChange={(e) => setParentFeedback(e.target.value)}
                     placeholder="Parent reactions on pricing, timing, batch size, or teaching style..."
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-base sm:text-sm"
                   />
                 </div>
               </div>
@@ -446,7 +455,7 @@ export function PostDemoFeedbackManager({
               <button
                 type="submit"
                 disabled={submitting || !selectedSessionId}
-                className="rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
+                className="min-h-[48px] w-full rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-50 sm:w-auto"
               >
                 {submitting ? "Submitting..." : "Submit Post-Demo Evaluation"}
               </button>

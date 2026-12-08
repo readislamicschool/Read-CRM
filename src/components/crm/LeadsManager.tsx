@@ -12,6 +12,7 @@ import {
   Filter,
   LayoutGrid,
   List,
+  Phone,
   Plus,
   Search,
   Send,
@@ -73,6 +74,8 @@ export function LeadsManager({
   const [transfers, setTransfers] = useState<dirasaTransfer[]>(initialTransfers);
 
   const [viewMode, setViewMode] = useState<"board" | "table" | "dirasa">("board");
+  const [mobileBoardStage, setMobileBoardStage] = useState<LeadPipelineStage>("new_inquiry");
+  const [showFilters, setShowFilters] = useState(false);
   const [search, setSearch] = useState("");
   const [stageFilter, setStageFilter] = useState<string>("all");
   const [programFilter, setProgramFilter] = useState<string>("all");
@@ -284,7 +287,6 @@ export function LeadsManager({
     const nextStatus: ApplicationStatus =
       lead.application_status === "applied" ? "not_applied" : "applied";
 
-    // Prevent un-applying if student is already Enrolled
     if (nextStatus === "not_applied" && lead.pipeline_stage === "enrolled") {
       setBanner({
         type: "error",
@@ -344,7 +346,6 @@ export function LeadsManager({
       return;
     }
 
-    // Client-side immediate validation for Enrolled stage
     if (nextStage === "enrolled" && lead.application_status !== "applied") {
       setBanner({ type: "error", text: ENROLLMENT_BLOCKED_MESSAGE });
       return;
@@ -631,36 +632,178 @@ export function LeadsManager({
 
   const canSchedule = hasPermission(role, "sessions:schedule");
 
+  function renderLeadCard(lead: Lead) {
+    const canUpdate = canModifyRecord({
+      role,
+      userId: currentUserId,
+      ownerId: lead.owner_id,
+      resource: "leads",
+      action: "update",
+    });
+    const leadSessionCount = sessions.filter((s) => s.lead_id === lead.id).length;
+    const appMeta = APPLICATION_STATUS_META[lead.application_status];
+    const stageMeta = PIPELINE_STAGE_MAP[lead.pipeline_stage];
+
+    return (
+      <div
+        key={lead.id}
+        className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs sm:bg-slate-50/70"
+      >
+        <div className="flex items-start justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => setSelectedLeadId(lead.id)}
+            className="min-w-0 flex-1 text-left"
+          >
+            <p className="truncate text-base font-semibold text-slate-900 sm:text-sm">
+              {lead.student_name}{" "}
+              <span className="font-normal text-slate-500">({lead.student_age}y)</span>
+            </p>
+            <p className="mt-0.5 truncate text-xs text-slate-600">
+              Guardian: {lead.guardian_name}
+            </p>
+          </button>
+
+          <div className="flex shrink-0 flex-col items-end gap-1.5">
+            {lead.routed_to === "dirasa" && (
+              <span className="rounded-full bg-teal-100 px-2.5 py-0.5 text-[11px] font-semibold text-teal-800">
+                Dirasa
+              </span>
+            )}
+            <button
+              type="button"
+              disabled={!canUpdate}
+              onClick={() => handleToggleApplicationStatus(lead)}
+              title="Tap to toggle Application Status"
+              className={`inline-flex min-h-[32px] items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition active:scale-95 ${appMeta.badgeClass} ${
+                canUpdate ? "cursor-pointer hover:opacity-80" : ""
+              }`}
+            >
+              <FileCheck2 className="h-3 w-3" />
+              {appMeta.label}
+            </button>
+          </div>
+        </div>
+
+        <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-xs">
+          <span className={`rounded-full px-2.5 py-0.5 font-medium md:hidden ${stageMeta.badgeClass}`}>
+            {stageMeta.label}
+          </span>
+          <span className="rounded-md bg-slate-100 px-2 py-0.5 font-medium text-slate-700 sm:bg-white sm:ring-1 sm:ring-slate-200">
+            {PROGRAM_LABELS[lead.program]}
+          </span>
+          <span className="rounded-md bg-slate-100 px-2 py-0.5 text-slate-600 sm:bg-white sm:ring-1 sm:ring-slate-200">
+            {BATCH_SIZE_LABELS[lead.batch_size]}
+          </span>
+        </div>
+
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+          <a
+            href={`tel:${lead.phone}`}
+            className="inline-flex items-center gap-1 font-medium text-indigo-600 hover:underline"
+          >
+            <Phone className="h-3 w-3" />
+            {lead.phone}
+          </a>
+          {leadSessionCount > 0 && (
+            <span className="font-medium text-indigo-700">
+              {leadSessionCount} session(s)
+            </span>
+          )}
+        </div>
+
+        {lead.rejection_reason && (
+          <p className="mt-2 rounded-lg bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-700">
+            Reason: {REJECTION_REASON_LABELS[lead.rejection_reason]}
+          </p>
+        )}
+
+        <div className="mt-3 space-y-2 border-t border-slate-200/70 pt-2.5">
+          <select
+            aria-label={`Stage for ${lead.student_name}`}
+            value={lead.pipeline_stage}
+            disabled={!canUpdate}
+            onChange={(e) =>
+              handleStageChange(lead, e.target.value as LeadPipelineStage)
+            }
+            className="min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-800 disabled:bg-slate-100 sm:min-h-[34px] sm:text-xs"
+          >
+            {PIPELINE_STAGES.map((s) => (
+              <option key={s.key} value={s.key}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+
+          <div className="grid grid-cols-3 gap-1.5">
+            <button
+              type="button"
+              onClick={() => setSelectedLeadId(lead.id)}
+              className="flex min-h-[42px] items-center justify-center rounded-lg bg-slate-100 px-2 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200 active:bg-slate-200 sm:min-h-[34px]"
+            >
+              Details
+            </button>
+            {canSchedule ? (
+              <button
+                type="button"
+                onClick={() => openBookingModal(lead)}
+                className="flex min-h-[42px] items-center justify-center gap-1 rounded-lg bg-indigo-50 px-2 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 active:bg-indigo-100 sm:min-h-[34px]"
+                title="Schedule Assessment/Demo or Direct Enroll"
+              >
+                <CalendarPlus className="h-3.5 w-3.5" />
+                Book
+              </button>
+            ) : (
+              <span />
+            )}
+            {canUpdate && lead.pipeline_stage !== "rejected" ? (
+              <button
+                type="button"
+                onClick={() => setRejectingLead(lead)}
+                className="flex min-h-[42px] items-center justify-center rounded-lg bg-rose-50 px-2 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 active:bg-rose-100 sm:min-h-[34px]"
+                title="Reject with reason"
+              >
+                Reject
+              </button>
+            ) : (
+              <span />
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Read Online Islamic School — Lead Management
+          <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+            Student Inquiries &amp; Pipeline
           </h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Flexible pipeline movement, application status enforcement for enrollment, independent assessment/demo booking, and automated Dirasa 1-on-1 routing.
+          <p className="mt-0.5 text-xs text-slate-500 sm:text-sm">
+            Capture inquiries, track applications, schedule demos, and manage Dirasa routing.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
           <Link
             href="/post-demo"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 active:bg-slate-100"
           >
             <ClipboardCheck className="h-4 w-4 text-indigo-600" />
-            Post-Demo Feedback
+            <span>Post-Demo</span>
           </Link>
 
           <RoleGate role={role} permission="leads:create">
             <button
               type="button"
               onClick={() => setShowInquiryForm((v) => !v)}
-              className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-indigo-500"
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-500 active:bg-indigo-700"
             >
               <Plus className="h-4 w-4" />
-              {showInquiryForm ? "Close Form" : "New Student Inquiry"}
+              <span>{showInquiryForm ? "Close Form" : "New Inquiry"}</span>
             </button>
           </RoleGate>
         </div>
@@ -670,7 +813,7 @@ export function LeadsManager({
       {banner && (
         <div
           role="alert"
-          className={`flex items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm shadow-xs ${
+          className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm shadow-xs ${
             banner.type === "success"
               ? "border-emerald-200 bg-emerald-50 text-emerald-800"
               : "border-rose-300 bg-rose-50 font-medium text-rose-800"
@@ -687,7 +830,7 @@ export function LeadsManager({
           <button
             type="button"
             onClick={() => setBanner(null)}
-            className="rounded p-1 hover:bg-black/5"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg hover:bg-black/5"
             aria-label="Dismiss notification"
           >
             <X className="h-4 w-4" />
@@ -695,636 +838,627 @@ export function LeadsManager({
         </div>
       )}
 
-      {/* KPI Strip */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
-          <p className="text-xs font-medium text-slate-500">Total Inquiries</p>
-          <p className="mt-1.5 text-2xl font-bold text-slate-900">{metrics.total}</p>
+      {/* Compact Mobile-Friendly KPI Strip */}
+      <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-6 sm:gap-4">
+        <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-2xs sm:p-4">
+          <p className="text-[11px] font-medium text-slate-500 sm:text-xs">Total</p>
+          <p className="mt-1 text-xl font-bold text-slate-900 sm:text-2xl">{metrics.total}</p>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
-          <p className="text-xs font-medium text-slate-500">Applied</p>
-          <p className="mt-1.5 text-2xl font-bold text-emerald-700">{metrics.applied}</p>
+        <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-2xs sm:p-4">
+          <p className="text-[11px] font-medium text-slate-500 sm:text-xs">Applied</p>
+          <p className="mt-1 text-xl font-bold text-emerald-700 sm:text-2xl">{metrics.applied}</p>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
-          <p className="text-xs font-medium text-slate-500">Scheduled Sessions</p>
-          <p className="mt-1.5 text-2xl font-bold text-indigo-600">{metrics.scheduled}</p>
+        <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-2xs sm:p-4">
+          <p className="text-[11px] font-medium text-slate-500 sm:text-xs">Scheduled</p>
+          <p className="mt-1 text-xl font-bold text-indigo-600 sm:text-2xl">{metrics.scheduled}</p>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
-          <p className="text-xs font-medium text-slate-500">Enrolled</p>
-          <p className="mt-1.5 text-2xl font-bold text-emerald-600">{metrics.enrolled}</p>
+        <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-2xs sm:p-4">
+          <p className="text-[11px] font-medium text-slate-500 sm:text-xs">Enrolled</p>
+          <p className="mt-1 text-xl font-bold text-emerald-600 sm:text-2xl">{metrics.enrolled}</p>
         </div>
-        <div className="rounded-xl border border-teal-200 bg-teal-50/50 p-4 shadow-2xs">
-          <p className="text-xs font-medium text-teal-800">Transferred to Dirasa</p>
-          <p className="mt-1.5 text-2xl font-bold text-teal-700">{metrics.dirasa}</p>
+        <div className="rounded-xl border border-teal-200 bg-teal-50/50 p-3 shadow-2xs sm:p-4">
+          <p className="text-[11px] font-medium text-teal-800 sm:text-xs">Dirasa</p>
+          <p className="mt-1 text-xl font-bold text-teal-700 sm:text-2xl">{metrics.dirasa}</p>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
-          <p className="text-xs font-medium text-slate-500">Rejected</p>
-          <p className="mt-1.5 text-2xl font-bold text-rose-600">{metrics.rejected}</p>
+        <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-2xs sm:p-4">
+          <p className="text-[11px] font-medium text-slate-500 sm:text-xs">Rejected</p>
+          <p className="mt-1 text-xl font-bold text-rose-600 sm:text-2xl">{metrics.rejected}</p>
         </div>
       </div>
 
-      {/* New Inquiry Form */}
+      {/* Streamlined New Inquiry Form (Grouped for Fast Officer Entry) */}
       {showInquiryForm && (
         <form
           onSubmit={handleCreateInquiry}
-          className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-xs"
+          className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-            <h2 className="text-base font-semibold text-slate-900">
-              Capture Student Inquiry
-            </h2>
-            <span className="text-xs text-slate-500">
-              1-on-1 batch inquiries automatically route to Dirasa
-            </span>
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">
+                Capture Student Inquiry
+              </h2>
+              <p className="text-xs text-slate-500">
+                Essential fields grouped for quick entry · 1-on-1 auto-routes to Dirasa
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowInquiryForm(false)}
+              className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100"
+              aria-label="Close inquiry form"
+            >
+              <X className="h-4 w-4" />
+            </button>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div>
-              <label className="block text-xs font-medium text-slate-600">
-                Student Name *
-              </label>
-              <input
-                type="text"
-                required
-                value={studentName}
-                onChange={(e) => setStudentName(e.target.value)}
-                placeholder="e.g., Zayd Rahman"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-slate-600">
-                Student Age *
-              </label>
-              <input
-                type="number"
-                required
-                min={3}
-                max={99}
-                value={studentAge}
-                onChange={(e) => setStudentAge(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-slate-600">
-                Parent / Guardian Name *
-              </label>
-              <input
-                type="text"
-                required
-                value={guardianName}
-                onChange={(e) => setGuardianName(e.target.value)}
-                placeholder="e.g., Aisha Rahman"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-slate-600">
-                Phone / WhatsApp *
-              </label>
-              <input
-                type="text"
-                required
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="+1 (555) 012-3456"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-slate-600">
-                Program *
-              </label>
-              <select
-                value={program}
-                onChange={(e) => setProgram(e.target.value as ProgramType)}
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
-              >
-                {PROGRAM_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-slate-600">
-                Batch Size Preference *
-              </label>
-              <select
-                value={batchSize}
-                onChange={(e) =>
-                  setBatchSize(e.target.value as BatchSizePreference)
-                }
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
-              >
-                {BATCH_SIZE_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-slate-600">
-                Application Status
-              </label>
-              <select
-                value={applicationStatus}
-                onChange={(e) =>
-                  setApplicationStatus(e.target.value as ApplicationStatus)
-                }
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
-              >
-                <option value="not_applied">Not Applied</option>
-                <option value="applied">Applied</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-slate-600">
-                Email &amp; Source
-              </label>
-              <div className="mt-1 grid grid-cols-2 gap-2">
+          {/* Group 1: Student & Program */}
+          <div className="space-y-3 rounded-xl bg-slate-50/80 p-3.5 sm:p-4">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+              1. Student &amp; Batch Details
+            </p>
+            <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
+              <div className="col-span-2">
+                <label className="block text-xs font-medium text-slate-700">
+                  Student Name *
+                </label>
                 <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="Email"
-                  className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-xs focus:border-indigo-500 focus:outline-none"
+                  type="text"
+                  required
+                  value={studentName}
+                  onChange={(e) => setStudentName(e.target.value)}
+                  placeholder="e.g., Zayd Rahman"
+                  className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-base focus:border-indigo-500 focus:outline-none sm:text-sm"
                 />
+              </div>
+              <div className="col-span-1">
+                <label className="block text-xs font-medium text-slate-700">
+                  Age *
+                </label>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  required
+                  min={3}
+                  max={99}
+                  value={studentAge}
+                  onChange={(e) => setStudentAge(e.target.value)}
+                  className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-base focus:border-indigo-500 focus:outline-none sm:text-sm"
+                />
+              </div>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="block text-xs font-medium text-slate-700">
+                  Program *
+                </label>
                 <select
-                  value={source}
-                  onChange={(e) => setSource(e.target.value as LeadSource)}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs focus:border-indigo-500 focus:outline-none"
+                  value={program}
+                  onChange={(e) => setProgram(e.target.value as ProgramType)}
+                  className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-base focus:border-indigo-500 focus:outline-none sm:text-sm"
                 >
-                  {LEAD_SOURCE_OPTIONS.map((s) => (
-                    <option key={s.value} value={s.value}>
-                      {s.label}
+                  {PROGRAM_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
                     </option>
                   ))}
                 </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700">
+                  Website Application Status
+                </label>
+                <div className="mt-1 grid grid-cols-2 gap-2">
+                  {(["not_applied", "applied"] as const).map((statusOption) => (
+                    <button
+                      key={statusOption}
+                      type="button"
+                      onClick={() => setApplicationStatus(statusOption)}
+                      className={`min-h-[44px] rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                        applicationStatus === statusOption
+                          ? statusOption === "applied"
+                            ? "border-emerald-500 bg-emerald-50 text-emerald-800"
+                            : "border-amber-500 bg-amber-50 text-amber-800"
+                          : "border-slate-300 bg-white text-slate-600"
+                      }`}
+                    >
+                      {statusOption === "applied" ? "Applied ✓" : "Not Applied"}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700">
+                Batch Size Preference *
+              </label>
+              <div className="mt-1.5 grid gap-2 sm:grid-cols-3">
+                {BATCH_SIZE_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setBatchSize(opt.value)}
+                    className={`min-h-[44px] rounded-xl border px-3 py-2 text-left text-xs font-semibold transition ${
+                      batchSize === opt.value
+                        ? opt.value === "one_on_one"
+                          ? "border-teal-600 bg-teal-50 text-teal-900 ring-1 ring-teal-500/30"
+                          : "border-indigo-600 bg-indigo-50 text-indigo-900 ring-1 ring-indigo-500/30"
+                        : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
               </div>
             </div>
           </div>
 
           {batchSize === "one_on_one" && (
-            <div className="flex items-center gap-2 rounded-lg border border-teal-200 bg-teal-50 px-3.5 py-2.5 text-xs font-medium text-teal-800">
+            <div className="flex items-center gap-2 rounded-xl border border-teal-200 bg-teal-50 px-3.5 py-2.5 text-xs font-medium text-teal-800">
               <ArrowRightLeft className="h-4 w-4 shrink-0" />
               Automated Routing Active: Selecting One-on-One Private Tutoring will immediately transfer this inquiry to Dirasa.
             </div>
           )}
 
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-slate-600">
-                Inquiry Notes / Learning Goals
+          {/* Group 2: Guardian Contact */}
+          <div className="space-y-3 rounded-xl bg-slate-50/80 p-3.5 sm:p-4">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+              2. Parent / Guardian Contact
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-700">
+                  Guardian Name *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={guardianName}
+                  onChange={(e) => setGuardianName(e.target.value)}
+                  placeholder="e.g., Aisha Rahman"
+                  className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-base focus:border-indigo-500 focus:outline-none sm:text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700">
+                  Phone / WhatsApp *
+                </label>
+                <input
+                  type="tel"
+                  inputMode="tel"
+                  required
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="+1 (555) 012-3456"
+                  className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-base focus:border-indigo-500 focus:outline-none sm:text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700">
+                  Email (Optional)
+                </label>
+                <input
+                  type="email"
+                  inputMode="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="parent@example.com"
+                  className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-base focus:border-indigo-500 focus:outline-none sm:text-sm"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700">
+                    Timezone
+                  </label>
+                  <input
+                    type="text"
+                    value={timezone}
+                    onChange={(e) => setTimezone(e.target.value)}
+                    className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-base focus:border-indigo-500 focus:outline-none sm:text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700">
+                    Source
+                  </label>
+                  <select
+                    value={source}
+                    onChange={(e) => setSource(e.target.value as LeadSource)}
+                    className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-2 py-2 text-base focus:border-indigo-500 focus:outline-none sm:text-sm"
+                  >
+                    {LEAD_SOURCE_OPTIONS.map((s) => (
+                      <option key={s.value} value={s.value}>
+                        {s.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700">
+                Notes / Learning Goals (Optional)
               </label>
               <textarea
                 rows={2}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="Current Quran reading level, preferred days/times, etc."
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-600">
-                Timezone
-              </label>
-              <input
-                type="text"
-                value={timezone}
-                onChange={(e) => setTimezone(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+                placeholder="Reading level, preferred days/times..."
+                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-base focus:border-indigo-500 focus:outline-none sm:text-sm"
               />
             </div>
           </div>
 
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <button
               type="button"
               onClick={() => setShowInquiryForm(false)}
-              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              className="min-h-[46px] rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
+              className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
             >
               <Send className="h-4 w-4" />
-              {submitting ? "Saving..." : "Save Inquiry"}
+              {submitting ? "Saving..." : "Save Student Inquiry"}
             </button>
           </div>
         </form>
       )}
 
-      {/* Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="relative min-w-[220px]">
-            <Search className="pointer-events-none absolute top-2.5 left-3 h-4 w-4 text-slate-400" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search student, parent, phone..."
-              className="w-full rounded-lg border border-slate-300 bg-white py-2 pr-3 pl-9 text-sm focus:border-indigo-500 focus:outline-none"
-            />
+      {/* Search, Collapsible Mobile Filters & View Switcher */}
+      <div className="space-y-2.5">
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-2 sm:flex-1">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute top-3 left-3.5 h-4 w-4 text-slate-400" />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search student, parent, phone..."
+                className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white py-2 pr-3 pl-10 text-base focus:border-indigo-500 focus:outline-none sm:text-sm"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowFilters((v) => !v)}
+              className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold sm:hidden ${
+                showFilters
+                  ? "border-indigo-500 bg-indigo-50 text-indigo-700"
+                  : "border-slate-300 bg-white text-slate-700"
+              }`}
+            >
+              <Filter className="h-4 w-4" />
+              Filters
+            </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Filter className="h-4 w-4 text-slate-400" />
-            <select
-              value={programFilter}
-              onChange={(e) => setProgramFilter(e.target.value)}
-              className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+          <div className="grid grid-cols-3 rounded-xl border border-slate-200 bg-white p-1 sm:inline-flex">
+            <button
+              type="button"
+              onClick={() => setViewMode("board")}
+              className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold ${
+                viewMode === "board"
+                  ? "bg-indigo-600 text-white"
+                  : "text-slate-600 hover:bg-slate-100"
+              }`}
             >
-              <option value="all">All Programs</option>
-              {PROGRAM_OPTIONS.map((p) => (
-                <option key={p.value} value={p.value}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
-
-            <select
-              value={stageFilter}
-              onChange={(e) => setStageFilter(e.target.value)}
-              className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+              <LayoutGrid className="h-3.5 w-3.5" />
+              Pipeline
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("table")}
+              className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold ${
+                viewMode === "table"
+                  ? "bg-indigo-600 text-white"
+                  : "text-slate-600 hover:bg-slate-100"
+              }`}
             >
-              <option value="all">All Stages</option>
-              {PIPELINE_STAGES.map((s) => (
-                <option key={s.key} value={s.key}>
-                  {s.label}
-                </option>
-              ))}
-            </select>
-
-            <select
-              value={applicationFilter}
-              onChange={(e) => setApplicationFilter(e.target.value)}
-              className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+              <List className="h-3.5 w-3.5" />
+              List
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("dirasa")}
+              className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold ${
+                viewMode === "dirasa"
+                  ? "bg-teal-600 text-white"
+                  : "text-slate-600 hover:bg-slate-100"
+              }`}
             >
-              <option value="all">All Applications</option>
-              <option value="applied">Applied</option>
-              <option value="not_applied">Not Applied</option>
-            </select>
+              <ArrowRightLeft className="h-3.5 w-3.5" />
+              Dirasa ({transfers.length})
+            </button>
           </div>
         </div>
 
-        <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1">
-          <button
-            type="button"
-            onClick={() => setViewMode("board")}
-            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium ${
-              viewMode === "board"
-                ? "bg-indigo-600 text-white"
-                : "text-slate-600 hover:bg-slate-100"
-            }`}
+        <div
+          className={`${
+            showFilters ? "grid" : "hidden"
+          } grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-center`}
+        >
+          <select
+            value={programFilter}
+            onChange={(e) => setProgramFilter(e.target.value)}
+            className="min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none sm:min-h-[38px]"
           >
-            <LayoutGrid className="h-3.5 w-3.5" />
-            Pipeline
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewMode("table")}
-            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium ${
-              viewMode === "table"
-                ? "bg-indigo-600 text-white"
-                : "text-slate-600 hover:bg-slate-100"
-            }`}
+            <option value="all">All Programs</option>
+            {PROGRAM_OPTIONS.map((p) => (
+              <option key={p.value} value={p.value}>
+                {p.label}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={stageFilter}
+            onChange={(e) => setStageFilter(e.target.value)}
+            className="min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none sm:min-h-[38px]"
           >
-            <List className="h-3.5 w-3.5" />
-            Table
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewMode("dirasa")}
-            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium ${
-              viewMode === "dirasa"
-                ? "bg-teal-600 text-white"
-                : "text-slate-600 hover:bg-slate-100"
-            }`}
+            <option value="all">All Stages</option>
+            {PIPELINE_STAGES.map((s) => (
+              <option key={s.key} value={s.key}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={applicationFilter}
+            onChange={(e) => setApplicationFilter(e.target.value)}
+            className="min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none sm:min-h-[38px]"
           >
-            <ArrowRightLeft className="h-3.5 w-3.5" />
-            Dirasa Routing ({transfers.length})
-          </button>
+            <option value="all">All Applications</option>
+            <option value="applied">Applied</option>
+            <option value="not_applied">Not Applied</option>
+          </select>
         </div>
       </div>
 
-      {/* View: Pipeline Board */}
+      {/* View: Pipeline Board (Swipeable Stage Tabs on Mobile + Kanban Grid on Desktop) */}
       {viewMode === "board" && (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          {PIPELINE_STAGES.map((stage) => {
-            const stageLeads = filteredLeads.filter(
-              (l) => l.pipeline_stage === stage.key
-            );
+        <>
+          {/* Mobile Stage Pill Tabs */}
+          <div className="space-y-3 md:hidden">
+            <div className="flex gap-2 overflow-x-auto pb-1">
+              {PIPELINE_STAGES.map((stage) => {
+                const count = filteredLeads.filter(
+                  (l) => l.pipeline_stage === stage.key
+                ).length;
+                const active = mobileBoardStage === stage.key;
+                return (
+                  <button
+                    key={stage.key}
+                    type="button"
+                    onClick={() => setMobileBoardStage(stage.key)}
+                    className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
+                      active
+                        ? "border-indigo-600 bg-indigo-600 text-white shadow-xs"
+                        : "border-slate-200 bg-white text-slate-700"
+                    }`}
+                  >
+                    <span>{stage.label}</span>
+                    <span
+                      className={`rounded-full px-1.5 py-0.5 text-[10px] ${
+                        active ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600"
+                      }`}
+                    >
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
 
-            return (
-              <div
-                key={stage.key}
-                className={`rounded-xl border border-slate-200 border-t-4 bg-white p-4 shadow-2xs ${stage.accentClass}`}
-              >
-                <div className="mb-3 flex items-center justify-between">
-                  <h2 className="text-sm font-semibold text-slate-900">
-                    {stage.label}
-                  </h2>
-                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">
-                    {stageLeads.length}
-                  </span>
+            <div className="space-y-3">
+              {filteredLeads.filter((l) => l.pipeline_stage === mobileBoardStage)
+                .length === 0 ? (
+                <div className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-400">
+                  No leads in {PIPELINE_STAGE_MAP[mobileBoardStage].label}
                 </div>
+              ) : (
+                filteredLeads
+                  .filter((l) => l.pipeline_stage === mobileBoardStage)
+                  .map((lead) => renderLeadCard(lead))
+              )}
+            </div>
+          </div>
 
-                <div className="space-y-3">
-                  {stageLeads.length === 0 ? (
-                    <p className="rounded-lg border border-dashed border-slate-200 p-4 text-center text-xs text-slate-400">
-                      No leads
-                    </p>
-                  ) : (
-                    stageLeads.map((lead) => {
-                      const canUpdate = canModifyRecord({
-                        role,
-                        userId: currentUserId,
-                        ownerId: lead.owner_id,
-                        resource: "leads",
-                        action: "update",
-                      });
-                      const leadSessionCount = sessions.filter(
-                        (s) => s.lead_id === lead.id
-                      ).length;
-                      const appMeta = APPLICATION_STATUS_META[lead.application_status];
+          {/* Desktop & Tablet Kanban Grid */}
+          <div className="hidden gap-4 md:grid md:grid-cols-2 xl:grid-cols-4">
+            {PIPELINE_STAGES.map((stage) => {
+              const stageLeads = filteredLeads.filter(
+                (l) => l.pipeline_stage === stage.key
+              );
 
-                      return (
-                        <div
-                          key={lead.id}
-                          className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-xs"
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <button
-                              type="button"
-                              onClick={() => setSelectedLeadId(lead.id)}
-                              className="text-left hover:underline"
-                            >
-                              <p className="text-sm font-semibold text-slate-900">
-                                {lead.student_name}{" "}
-                                <span className="font-normal text-slate-500">
-                                  ({lead.student_age}y)
-                                </span>
-                              </p>
-                              <p className="text-slate-600">
-                                Guardian: {lead.guardian_name}
-                              </p>
-                            </button>
+              return (
+                <div
+                  key={stage.key}
+                  className={`rounded-xl border border-slate-200 border-t-4 bg-white p-4 shadow-2xs ${stage.accentClass}`}
+                >
+                  <div className="mb-3 flex items-center justify-between">
+                    <h2 className="text-sm font-semibold text-slate-900">
+                      {stage.label}
+                    </h2>
+                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">
+                      {stageLeads.length}
+                    </span>
+                  </div>
 
-                            <div className="flex flex-col items-end gap-1">
-                              {lead.routed_to === "dirasa" && (
-                                <span className="rounded-full bg-teal-100 px-2 py-0.5 text-[10px] font-semibold text-teal-800">
-                                  Dirasa
-                                </span>
-                              )}
-                              <button
-                                type="button"
-                                disabled={!canUpdate}
-                                onClick={() => handleToggleApplicationStatus(lead)}
-                                title="Click to toggle Application Status"
-                                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold transition ${appMeta.badgeClass} ${
-                                  canUpdate ? "cursor-pointer hover:opacity-80" : ""
-                                }`}
-                              >
-                                <FileCheck2 className="h-2.5 w-2.5" />
-                                {appMeta.label}
-                              </button>
-                            </div>
-                          </div>
-
-                          <div className="mt-2 flex flex-wrap gap-1.5">
-                            <span className="rounded bg-white px-2 py-0.5 font-medium text-slate-700 ring-1 ring-slate-200">
-                              {PROGRAM_LABELS[lead.program]}
-                            </span>
-                            <span className="rounded bg-white px-2 py-0.5 text-slate-600 ring-1 ring-slate-200">
-                              {BATCH_SIZE_LABELS[lead.batch_size]}
-                            </span>
-                          </div>
-
-                          {lead.rejection_reason && (
-                            <p className="mt-2 rounded bg-rose-50 px-2 py-1 text-[11px] font-medium text-rose-700">
-                              Reason: {REJECTION_REASON_LABELS[lead.rejection_reason]}
-                            </p>
-                          )}
-
-                          {leadSessionCount > 0 && (
-                            <p className="mt-2 text-[11px] font-medium text-indigo-700">
-                              {leadSessionCount} session(s) scheduled
-                            </p>
-                          )}
-
-                          <div className="mt-3 flex flex-wrap items-center justify-between gap-1.5 border-t border-slate-200/70 pt-2">
-                            <select
-                              aria-label={`Stage for ${lead.student_name}`}
-                              value={lead.pipeline_stage}
-                              disabled={!canUpdate}
-                              onChange={(e) =>
-                                handleStageChange(
-                                  lead,
-                                  e.target.value as LeadPipelineStage
-                                )
-                              }
-                              className="max-w-[130px] rounded border border-slate-300 bg-white px-1.5 py-1 text-[11px] text-slate-700 disabled:bg-slate-100"
-                            >
-                              {PIPELINE_STAGES.map((s) => (
-                                <option key={s.key} value={s.key}>
-                                  {s.label}
-                                </option>
-                              ))}
-                            </select>
-
-                            <div className="flex items-center gap-1">
-                              <button
-                                type="button"
-                                onClick={() => setSelectedLeadId(lead.id)}
-                                className="rounded bg-slate-200/70 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-200"
-                              >
-                                Details
-                              </button>
-                              {canSchedule && (
-                                <button
-                                  type="button"
-                                  onClick={() => openBookingModal(lead)}
-                                  className="rounded bg-indigo-50 px-2 py-1 text-[11px] font-medium text-indigo-700 hover:bg-indigo-100"
-                                  title="Schedule Assessment/Demo or Direct Enroll"
-                                >
-                                  <CalendarPlus className="mr-0.5 inline h-3 w-3" />
-                                  Book
-                                </button>
-                              )}
-                              {canUpdate && lead.pipeline_stage !== "rejected" && (
-                                <button
-                                  type="button"
-                                  onClick={() => setRejectingLead(lead)}
-                                  className="rounded bg-rose-50 px-2 py-1 text-[11px] font-medium text-rose-700 hover:bg-rose-100"
-                                  title="Reject with reason"
-                                >
-                                  Reject
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })
-                  )}
+                  <div className="space-y-3">
+                    {stageLeads.length === 0 ? (
+                      <p className="rounded-lg border border-dashed border-slate-200 p-4 text-center text-xs text-slate-400">
+                        No leads
+                      </p>
+                    ) : (
+                      stageLeads.map((lead) => renderLeadCard(lead))
+                    )}
+                  </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        </>
       )}
 
-      {/* View: Table */}
+      {/* View: List (Stacked Cards on Mobile, Table on Desktop) */}
       {viewMode === "table" && (
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                <tr>
-                  <th className="px-4 py-3">Student</th>
-                  <th className="px-4 py-3">Guardian &amp; Contact</th>
-                  <th className="px-4 py-3">Program &amp; Batch</th>
-                  <th className="px-4 py-3">Application</th>
-                  <th className="px-4 py-3">Stage</th>
-                  <th className="px-4 py-3">Routing / Rejection</th>
-                  <th className="px-4 py-3 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filteredLeads.map((lead) => {
-                  const stageMeta = PIPELINE_STAGE_MAP[lead.pipeline_stage];
-                  const appMeta = APPLICATION_STATUS_META[lead.application_status];
-                  const canUpdate = canModifyRecord({
-                    role,
-                    userId: currentUserId,
-                    ownerId: lead.owner_id,
-                    resource: "leads",
-                    action: "update",
-                  });
+        <>
+          <div className="space-y-3 md:hidden">
+            {filteredLeads.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
+                No inquiries match your filters.
+              </div>
+            ) : (
+              filteredLeads.map((lead) => renderLeadCard(lead))
+            )}
+          </div>
 
-                  return (
-                    <tr key={lead.id} className="hover:bg-slate-50/70">
-                      <td className="px-4 py-3">
-                        <button
-                          type="button"
-                          onClick={() => setSelectedLeadId(lead.id)}
-                          className="text-left font-medium text-indigo-700 hover:underline"
-                        >
-                          {lead.student_name}
-                        </button>
-                        <p className="text-xs text-slate-500">
-                          Age {lead.student_age} · {lead.timezone}
-                        </p>
-                      </td>
-                      <td className="px-4 py-3">
-                        <p className="text-slate-800">{lead.guardian_name}</p>
-                        <p className="text-xs text-slate-500">{lead.phone}</p>
-                      </td>
-                      <td className="px-4 py-3 text-xs">
-                        <p className="font-medium text-slate-800">
-                          {PROGRAM_LABELS[lead.program]}
-                        </p>
-                        <p className="text-slate-500">
-                          {BATCH_SIZE_LABELS[lead.batch_size]}
-                        </p>
-                      </td>
-                      <td className="px-4 py-3">
-                        <button
-                          type="button"
-                          disabled={!canUpdate}
-                          onClick={() => handleToggleApplicationStatus(lead)}
-                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ${appMeta.badgeClass}`}
-                        >
-                          <FileCheck2 className="h-3 w-3" />
-                          {appMeta.label}
-                        </button>
-                      </td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${stageMeta.badgeClass}`}
-                        >
-                          {stageMeta.label}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-xs">
-                        {lead.routed_to === "dirasa" ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2.5 py-0.5 font-medium text-teal-800 ring-1 ring-teal-600/20">
-                            <ArrowRightLeft className="h-3 w-3" />
-                            Dirasa ({lead.routing_status})
-                          </span>
-                        ) : lead.rejection_reason ? (
-                          <span className="text-rose-700">
-                            {REJECTION_REASON_LABELS[lead.rejection_reason]}
-                          </span>
-                        ) : (
-                          <span className="text-slate-400">Read School</span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <div className="inline-flex items-center gap-2">
+          <div className="hidden overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs md:block">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  <tr>
+                    <th className="px-4 py-3">Student</th>
+                    <th className="px-4 py-3">Guardian &amp; Contact</th>
+                    <th className="px-4 py-3">Program &amp; Batch</th>
+                    <th className="px-4 py-3">Application</th>
+                    <th className="px-4 py-3">Stage</th>
+                    <th className="px-4 py-3">Routing / Rejection</th>
+                    <th className="px-4 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredLeads.map((lead) => {
+                    const stageMeta = PIPELINE_STAGE_MAP[lead.pipeline_stage];
+                    const appMeta = APPLICATION_STATUS_META[lead.application_status];
+                    const canUpdate = canModifyRecord({
+                      role,
+                      userId: currentUserId,
+                      ownerId: lead.owner_id,
+                      resource: "leads",
+                      action: "update",
+                    });
+
+                    return (
+                      <tr key={lead.id} className="hover:bg-slate-50/70">
+                        <td className="px-4 py-3">
                           <button
                             type="button"
                             onClick={() => setSelectedLeadId(lead.id)}
-                            className="rounded-md bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-200"
+                            className="text-left font-medium text-indigo-700 hover:underline"
                           >
-                            Details
+                            {lead.student_name}
                           </button>
-                          {canSchedule && (
+                          <p className="text-xs text-slate-500">
+                            Age {lead.student_age} · {lead.timezone}
+                          </p>
+                        </td>
+                        <td className="px-4 py-3">
+                          <p className="text-slate-800">{lead.guardian_name}</p>
+                          <p className="text-xs text-slate-500">{lead.phone}</p>
+                        </td>
+                        <td className="px-4 py-3 text-xs">
+                          <p className="font-medium text-slate-800">
+                            {PROGRAM_LABELS[lead.program]}
+                          </p>
+                          <p className="text-slate-500">
+                            {BATCH_SIZE_LABELS[lead.batch_size]}
+                          </p>
+                        </td>
+                        <td className="px-4 py-3">
+                          <button
+                            type="button"
+                            disabled={!canUpdate}
+                            onClick={() => handleToggleApplicationStatus(lead)}
+                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ${appMeta.badgeClass}`}
+                          >
+                            <FileCheck2 className="h-3 w-3" />
+                            {appMeta.label}
+                          </button>
+                        </td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${stageMeta.badgeClass}`}
+                          >
+                            {stageMeta.label}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-xs">
+                          {lead.routed_to === "dirasa" ? (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2.5 py-0.5 font-medium text-teal-800 ring-1 ring-teal-600/20">
+                              <ArrowRightLeft className="h-3 w-3" />
+                              Dirasa ({lead.routing_status})
+                            </span>
+                          ) : lead.rejection_reason ? (
+                            <span className="text-rose-700">
+                              {REJECTION_REASON_LABELS[lead.rejection_reason]}
+                            </span>
+                          ) : (
+                            <span className="text-slate-400">Read School</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <div className="inline-flex items-center gap-2">
                             <button
                               type="button"
-                              onClick={() => openBookingModal(lead)}
-                              className="rounded-md bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-100"
+                              onClick={() => setSelectedLeadId(lead.id)}
+                              className="rounded-md bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-200"
                             >
-                              Schedule
+                              Details
                             </button>
-                          )}
-                          {canUpdate && lead.pipeline_stage !== "rejected" && (
-                            <button
-                              type="button"
-                              onClick={() => setRejectingLead(lead)}
-                              className="rounded-md bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-100"
-                            >
-                              Reject
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                            {canSchedule && (
+                              <button
+                                type="button"
+                                onClick={() => openBookingModal(lead)}
+                                className="rounded-md bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-100"
+                              >
+                                Schedule
+                              </button>
+                            )}
+                            {canUpdate && lead.pipeline_stage !== "rejected" && (
+                              <button
+                                type="button"
+                                onClick={() => setRejectingLead(lead)}
+                                className="rounded-md bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-100"
+                              >
+                                Reject
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
-        </div>
+        </>
       )}
 
       {/* View: Automated Dirasa Routing Log */}
       {viewMode === "dirasa" && (
-        <div className="rounded-xl border border-teal-200 bg-white p-6 shadow-2xs">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
-            <div>
-              <h2 className="text-base font-semibold text-slate-900">
-                Automated Dirasa Routing Log (1-on-1 Transfers)
-              </h2>
-              <p className="mt-1 text-xs text-slate-500">
-                Every inquiry selecting 1-on-1 tutoring, rejected for an explicit 1-on-1 request, or recommended 1-on-1 post-demo is automatically routed here.
-              </p>
-            </div>
+        <div className="rounded-xl border border-teal-200 bg-white p-4 shadow-2xs sm:p-6">
+          <div className="border-b border-slate-100 pb-4">
+            <h2 className="text-base font-semibold text-slate-900">
+              Automated Dirasa Routing Log (1-on-1 Transfers)
+            </h2>
+            <p className="mt-1 text-xs text-slate-500">
+              Every inquiry selecting 1-on-1 tutoring, rejected for an explicit 1-on-1 request, or recommended 1-on-1 post-demo is automatically routed here.
+            </p>
           </div>
 
           {transfers.length === 0 ? (
@@ -1338,24 +1472,24 @@ export function LeadsManager({
                 return (
                   <div
                     key={tr.id}
-                    className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm"
+                    className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm"
                   >
                     <div>
                       <p className="font-semibold text-slate-900">
                         {matchedLead?.student_name ?? "Transferred Student"}{" "}
-                        <span className="ml-2 rounded bg-teal-50 px-2 py-0.5 font-mono text-xs text-teal-800">
+                        <span className="ml-1.5 rounded bg-teal-50 px-2 py-0.5 font-mono text-xs text-teal-800">
                           {tr.external_reference ?? "INTERNAL"}
                         </span>
                       </p>
                       <p className="mt-0.5 text-xs text-slate-500">
-                        Trigger: <code className="font-mono">{tr.trigger_reason}</code> · Status:{" "}
+                        Trigger: <code className="font-mono">{tr.trigger_reason}</code> ·{" "}
                         <span className="font-medium text-teal-700">
                           {tr.delivery_status}
                         </span>
                       </p>
                     </div>
                     <span className="text-xs text-slate-400">
-                      {new Date(tr.created_at).toLocaleString()}
+                      {new Date(tr.created_at).toLocaleDateString()}
                     </span>
                   </div>
                 );
@@ -1365,11 +1499,11 @@ export function LeadsManager({
         </div>
       )}
 
-      {/* Slide-over: Lead Detail Drawer */}
+      {/* Slide-over: Lead Detail Drawer (Full-screen on mobile) */}
       {detailLead && (
-        <div className="fixed inset-0 z-40 flex justify-end bg-slate-900/40">
-          <div className="flex h-full w-full max-w-lg flex-col justify-between overflow-y-auto bg-white p-6 shadow-2xl">
-            <div className="space-y-5">
+        <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/45 backdrop-blur-[1px]">
+          <div className="flex h-full w-full flex-col justify-between overflow-y-auto bg-white p-4 pb-8 shadow-2xl sm:max-w-lg sm:p-6">
+            <div className="space-y-4 sm:space-y-5">
               <div className="flex items-start justify-between gap-3 border-b border-slate-200 pb-4">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -1393,7 +1527,7 @@ export function LeadsManager({
                 <button
                   type="button"
                   onClick={() => setSelectedLeadId(null)}
-                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100"
                   aria-label="Close drawer"
                 >
                   <X className="h-5 w-5" />
@@ -1428,7 +1562,7 @@ export function LeadsManager({
                   <button
                     type="button"
                     onClick={() => handleToggleApplicationStatus(detailLead)}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                    className={`min-h-[44px] rounded-xl px-4 py-2 text-xs font-semibold transition ${
                       detailLead.application_status === "applied"
                         ? "border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
                         : "bg-emerald-600 text-white hover:bg-emerald-500"
@@ -1463,7 +1597,7 @@ export function LeadsManager({
                           e.target.value as LeadPipelineStage
                         )
                       }
-                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-medium"
+                      className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium"
                     >
                       {PIPELINE_STAGES.map((s) => (
                         <option key={s.key} value={s.key}>
@@ -1478,9 +1612,9 @@ export function LeadsManager({
                       type="button"
                       onClick={() => handleDirectEnrollment(detailLead)}
                       disabled={detailLead.pipeline_stage === "enrolled" || submitting}
-                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
+                      className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      <Sparkles className="h-3.5 w-3.5" />
+                      <Sparkles className="h-4 w-4" />
                       Direct Enroll (Skip Demo)
                     </button>
                   </div>
@@ -1488,29 +1622,47 @@ export function LeadsManager({
               </div>
 
               {/* Guardian & Lead Metadata */}
-              <div className="grid gap-3 rounded-xl border border-slate-200 p-4 text-xs sm:grid-cols-2">
+              <div className="grid grid-cols-2 gap-3 rounded-xl border border-slate-200 p-4 text-xs">
                 <div>
                   <span className="text-slate-400">Guardian</span>
-                  <p className="font-medium text-slate-900">
+                  <p className="mt-0.5 font-medium text-slate-900">
                     {detailLead.guardian_name}
                   </p>
                 </div>
                 <div>
                   <span className="text-slate-400">Phone / WhatsApp</span>
-                  <p className="font-medium text-slate-900">{detailLead.phone}</p>
+                  <p className="mt-0.5">
+                    <a
+                      href={`tel:${detailLead.phone}`}
+                      className="font-semibold text-indigo-600 hover:underline"
+                    >
+                      {detailLead.phone}
+                    </a>
+                  </p>
                 </div>
                 <div>
                   <span className="text-slate-400">Email</span>
-                  <p className="font-medium text-slate-900">
-                    {detailLead.email || "—"}
+                  <p className="mt-0.5 truncate font-medium text-slate-900">
+                    {detailLead.email ? (
+                      <a
+                        href={`mailto:${detailLead.email}`}
+                        className="text-indigo-600 hover:underline"
+                      >
+                        {detailLead.email}
+                      </a>
+                    ) : (
+                      "—"
+                    )}
                   </p>
                 </div>
                 <div>
                   <span className="text-slate-400">Timezone</span>
-                  <p className="font-medium text-slate-900">{detailLead.timezone}</p>
+                  <p className="mt-0.5 font-medium text-slate-900">
+                    {detailLead.timezone}
+                  </p>
                 </div>
                 {detailLead.notes && (
-                  <div className="sm:col-span-2">
+                  <div className="col-span-2">
                     <span className="text-slate-400">Notes</span>
                     <p className="mt-0.5 text-slate-700">{detailLead.notes}</p>
                   </div>
@@ -1518,7 +1670,7 @@ export function LeadsManager({
               </div>
 
               {/* Scheduled Sessions for this Lead */}
-              <div className="space-y-2 rounded-xl border border-slate-200 p-4">
+              <div className="space-y-2.5 rounded-xl border border-slate-200 p-4">
                 <div className="flex items-center justify-between">
                   <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                     Assessment &amp; Demo Sessions
@@ -1527,7 +1679,7 @@ export function LeadsManager({
                     <button
                       type="button"
                       onClick={() => openBookingModal(detailLead)}
-                      className="inline-flex items-center gap-1 rounded-md bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-100"
+                      className="inline-flex min-h-[38px] items-center gap-1 rounded-lg bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
                     >
                       <CalendarPlus className="h-3.5 w-3.5" />
                       Book Session
@@ -1546,7 +1698,7 @@ export function LeadsManager({
                       .map((s) => (
                         <li
                           key={s.id}
-                          className="flex items-center justify-between rounded-lg bg-slate-50 p-2.5 text-xs"
+                          className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 p-3 text-xs"
                         >
                           <div>
                             <p className="font-semibold text-slate-900">
@@ -1560,7 +1712,7 @@ export function LeadsManager({
                           {s.status !== "completed" && (
                             <Link
                               href={`/post-demo?sessionId=${s.id}`}
-                              className="rounded bg-indigo-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-indigo-500"
+                              className="inline-flex min-h-[36px] items-center rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500"
                             >
                               Feedback
                             </Link>
@@ -1575,10 +1727,10 @@ export function LeadsManager({
         </div>
       )}
 
-      {/* Modal: Schedule Assessment / Demo (Accessible from ANY stage) + Direct Enrollment */}
+      {/* Bottom Sheet / Modal: Schedule Assessment / Demo + Direct Enrollment */}
       {schedulingLead && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="w-full max-w-lg space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 sm:items-center sm:p-4">
+          <div className="max-h-[92dvh] w-full overflow-y-auto rounded-t-2xl border border-slate-200 bg-white p-5 pb-8 shadow-xl sm:max-w-lg sm:rounded-2xl sm:p-6">
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h2 className="text-lg font-semibold text-slate-900">
@@ -1601,16 +1753,16 @@ export function LeadsManager({
               <button
                 type="button"
                 onClick={() => setSchedulingLead(null)}
-                className="rounded p-1 text-slate-400 hover:bg-slate-100"
+                className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-400 hover:bg-slate-100"
               >
-                <X className="h-4 w-4" />
+                <X className="h-5 w-5" />
               </button>
             </div>
 
             {modalError && (
               <div
                 role="alert"
-                className="flex items-center gap-2 rounded-lg border border-rose-300 bg-rose-50 px-3 py-2.5 text-xs font-medium text-rose-800"
+                className="mt-3 flex items-center gap-2 rounded-xl border border-rose-300 bg-rose-50 px-3 py-2.5 text-xs font-medium text-rose-800"
               >
                 <AlertCircle className="h-4 w-4 shrink-0 text-rose-600" />
                 <span>{modalError}</span>
@@ -1618,8 +1770,8 @@ export function LeadsManager({
             )}
 
             {/* Direct Enrollment Option */}
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50/60 p-3.5">
+              <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <p className="text-xs font-semibold text-emerald-900">
                     Direct Enrollment (Skip Assessment &amp; Demo)
@@ -1632,7 +1784,7 @@ export function LeadsManager({
                   type="button"
                   disabled={submitting}
                   onClick={() => handleDirectEnrollment(schedulingLead, true)}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+                  className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
                 >
                   <Sparkles className="h-3.5 w-3.5" />
                   Direct Enroll
@@ -1640,22 +1792,30 @@ export function LeadsManager({
               </div>
             </div>
 
-            <form onSubmit={handleScheduleSession} className="space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="block text-xs font-medium text-slate-700">
-                    Session Type (Independent)
-                  </label>
-                  <select
-                    value={sessionType}
-                    onChange={(e) => setSessionType(e.target.value as SessionType)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-                  >
-                    <option value="assessment">Placement Assessment</option>
-                    <option value="demo">Live Trial Demo</option>
-                  </select>
+            <form onSubmit={handleScheduleSession} className="mt-4 space-y-3.5">
+              <div>
+                <label className="block text-xs font-medium text-slate-700">
+                  Session Type (Independent)
+                </label>
+                <div className="mt-1 grid grid-cols-2 gap-2">
+                  {(["assessment", "demo"] as const).map((typeOption) => (
+                    <button
+                      key={typeOption}
+                      type="button"
+                      onClick={() => setSessionType(typeOption)}
+                      className={`min-h-[44px] rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                        sessionType === typeOption
+                          ? "border-indigo-600 bg-indigo-50 text-indigo-800"
+                          : "border-slate-300 bg-white text-slate-700"
+                      }`}
+                    >
+                      {SESSION_TYPE_LABELS[typeOption]}
+                    </button>
+                  ))}
                 </div>
+              </div>
 
+              <div className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block text-xs font-medium text-slate-700">
                     Allocate Teacher
@@ -1663,7 +1823,7 @@ export function LeadsManager({
                   <select
                     value={teacherId}
                     onChange={(e) => setTeacherId(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                    className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm"
                   >
                     {teachers.map((t) => (
                       <option key={t.id} value={t.id}>
@@ -1675,31 +1835,32 @@ export function LeadsManager({
 
                 <div>
                   <label className="block text-xs font-medium text-slate-700">
-                    Date &amp; Time
-                  </label>
-                  <input
-                    type="datetime-local"
-                    required
-                    value={scheduledAt}
-                    onChange={(e) => setScheduledAt(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-medium text-slate-700">
                     Duration (Minutes)
                   </label>
                   <input
                     type="number"
+                    inputMode="numeric"
                     min={15}
                     max={120}
                     step={5}
                     value={durationMinutes}
                     onChange={(e) => setDurationMinutes(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-base sm:text-sm"
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700">
+                  Date &amp; Time
+                </label>
+                <input
+                  type="datetime-local"
+                  required
+                  value={scheduledAt}
+                  onChange={(e) => setScheduledAt(e.target.value)}
+                  className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-base sm:text-sm"
+                />
               </div>
 
               <div>
@@ -1710,7 +1871,7 @@ export function LeadsManager({
                   type="url"
                   value={meetingLink}
                   onChange={(e) => setMeetingLink(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-base sm:text-sm"
                 />
               </div>
 
@@ -1723,22 +1884,22 @@ export function LeadsManager({
                   value={sessionNotes}
                   onChange={(e) => setSessionNotes(e.target.value)}
                   placeholder="Notes for the allocated teacher..."
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-base sm:text-sm"
                 />
               </div>
 
-              <div className="flex justify-end gap-2 pt-2">
+              <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
                 <button
                   type="button"
                   onClick={() => setSchedulingLead(null)}
-                  className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                  className="min-h-[46px] rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
+                  className="min-h-[46px] rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
                 >
                   {submitting ? "Scheduling..." : "Confirm Schedule"}
                 </button>
@@ -1748,78 +1909,91 @@ export function LeadsManager({
         </div>
       )}
 
-      {/* Modal: Comprehensive Rejection Tracking */}
+      {/* Bottom Sheet / Modal: Comprehensive Rejection Tracking */}
       {rejectingLead && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 sm:items-center sm:p-4">
           <form
             onSubmit={handleSubmitRejection}
-            className="w-full max-w-md space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-xl"
+            className="max-h-[90dvh] w-full overflow-y-auto rounded-t-2xl border border-slate-200 bg-white p-5 pb-8 shadow-xl sm:max-w-md sm:rounded-2xl sm:p-6"
           >
-            <h2 className="text-lg font-semibold text-slate-900">
-              Record Rejection — {rejectingLead.student_name}
-            </h2>
-            <p className="text-xs text-slate-500">
-              Select the primary rejection reason for reporting and automated routing.
-            </p>
-
-            <div>
-              <label className="block text-xs font-medium text-slate-700">
-                Rejection Reason *
-              </label>
-              <select
-                value={rejectionReason}
-                onChange={(e) =>
-                  setRejectionReason(e.target.value as RejectionReason)
-                }
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-              >
-                {REJECTION_REASONS.map((r) => (
-                  <option key={r.value} value={r.value}>
-                    {r.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {rejectionReason === "explicit_1on1_request" && (
-              <div className="flex items-center gap-2 rounded-lg border border-teal-200 bg-teal-50 p-3 text-xs font-medium text-teal-800">
-                <ArrowRightLeft className="h-4 w-4 shrink-0" />
-                This prospect will be automatically transferred to Dirasa for 1-on-1 enrollment.
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h2 className="text-lg font-semibold text-slate-900">
+                  Record Rejection — {rejectingLead.student_name}
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Select the primary rejection reason for reporting and automated routing.
+                </p>
               </div>
-            )}
-
-            <div>
-              <label className="block text-xs font-medium text-slate-700">
-                Detailed Notes
-              </label>
-              <textarea
-                rows={3}
-                value={rejectionNotes}
-                onChange={(e) => setRejectionNotes(e.target.value)}
-                placeholder="Context on fees, schedule conflict, curriculum expectations, or demo feedback..."
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
                 onClick={() => setRejectingLead(null)}
-                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-400 hover:bg-slate-100"
               >
-                Cancel
+                <X className="h-5 w-5" />
               </button>
-              <button
-                type="submit"
-                disabled={submitting}
-                className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-medium text-white hover:bg-rose-500 disabled:opacity-50"
-              >
-                {submitting
-                  ? "Saving..."
-                  : rejectionReason === "explicit_1on1_request"
-                  ? "Reject & Route to Dirasa"
-                  : "Save Rejection"}
-              </button>
+            </div>
+
+            <div className="mt-4 space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-700">
+                  Rejection Reason *
+                </label>
+                <select
+                  value={rejectionReason}
+                  onChange={(e) =>
+                    setRejectionReason(e.target.value as RejectionReason)
+                  }
+                  className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm"
+                >
+                  {REJECTION_REASONS.map((r) => (
+                    <option key={r.value} value={r.value}>
+                      {r.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {rejectionReason === "explicit_1on1_request" && (
+                <div className="flex items-center gap-2 rounded-xl border border-teal-200 bg-teal-50 p-3 text-xs font-medium text-teal-800">
+                  <ArrowRightLeft className="h-4 w-4 shrink-0" />
+                  This prospect will be automatically transferred to Dirasa for 1-on-1 enrollment.
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700">
+                  Detailed Notes
+                </label>
+                <textarea
+                  rows={3}
+                  value={rejectionNotes}
+                  onChange={(e) => setRejectionNotes(e.target.value)}
+                  placeholder="Context on fees, schedule conflict, curriculum expectations, or demo feedback..."
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-base sm:text-sm"
+                />
+              </div>
+
+              <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+                <button
+                  type="button"
+                  onClick={() => setRejectingLead(null)}
+                  className="min-h-[46px] rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="min-h-[46px] rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
+                >
+                  {submitting
+                    ? "Saving..."
+                    : rejectionReason === "explicit_1on1_request"
+                    ? "Reject & Route to Dirasa"
+                    : "Save Rejection"}
+                </button>
+              </div>
             </div>
           </form>
         </div>

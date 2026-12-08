@@ -128,12 +128,12 @@ export function SessionsScheduler({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+          <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
             Assessment &amp; Demo Sessions
           </h1>
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="mt-1 text-xs text-slate-500 sm:text-sm">
             Allocate teachers for placement assessments and live trial demos across student timezones.
           </p>
         </div>
@@ -142,7 +142,7 @@ export function SessionsScheduler({
           <button
             type="button"
             onClick={() => setShowForm((v) => !v)}
-            className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500"
+            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500 sm:w-auto"
           >
             <Plus className="h-4 w-4" />
             {showForm ? "Close" : "Schedule Session"}
@@ -159,7 +159,7 @@ export function SessionsScheduler({
       {showForm && (
         <form
           onSubmit={handleSchedule}
-          className="grid gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-xs sm:grid-cols-2 lg:grid-cols-3"
+          className="grid gap-3.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:grid-cols-2 sm:p-6 lg:grid-cols-3"
         >
           <div>
             <label className="block text-xs font-medium text-slate-600">
@@ -168,7 +168,7 @@ export function SessionsScheduler({
             <select
               value={leadId}
               onChange={(e) => setLeadId(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+              className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm"
             >
               {eligibleLeads.length === 0 ? (
                 <option value="">No eligible leads</option>
@@ -186,14 +186,22 @@ export function SessionsScheduler({
             <label className="block text-xs font-medium text-slate-600">
               Session Type *
             </label>
-            <select
-              value={sessionType}
-              onChange={(e) => setSessionType(e.target.value as SessionType)}
-              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-            >
-              <option value="assessment">Placement Assessment</option>
-              <option value="demo">Live Trial Demo</option>
-            </select>
+            <div className="mt-1 grid grid-cols-2 gap-2">
+              {(["assessment", "demo"] as const).map((typeOption) => (
+                <button
+                  key={typeOption}
+                  type="button"
+                  onClick={() => setSessionType(typeOption)}
+                  className={`min-h-[44px] rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                    sessionType === typeOption
+                      ? "border-indigo-600 bg-indigo-50 text-indigo-800"
+                      : "border-slate-300 bg-white text-slate-700"
+                  }`}
+                >
+                  {typeOption === "assessment" ? "Assessment" : "Trial Demo"}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div>
@@ -203,7 +211,7 @@ export function SessionsScheduler({
             <select
               value={teacherId}
               onChange={(e) => setTeacherId(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+              className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm"
             >
               {teachers.map((t) => (
                 <option key={t.id} value={t.id}>
@@ -222,7 +230,7 @@ export function SessionsScheduler({
               required
               value={scheduledAt}
               onChange={(e) => setScheduledAt(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-base sm:text-sm"
             />
           </div>
 
@@ -232,12 +240,13 @@ export function SessionsScheduler({
             </label>
             <input
               type="number"
+              inputMode="numeric"
               min={15}
               max={120}
               step={5}
               value={durationMinutes}
               onChange={(e) => setDurationMinutes(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-base sm:text-sm"
             />
           </div>
 
@@ -249,7 +258,7 @@ export function SessionsScheduler({
               type="url"
               value={meetingLink}
               onChange={(e) => setMeetingLink(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-base sm:text-sm"
             />
           </div>
 
@@ -262,7 +271,7 @@ export function SessionsScheduler({
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Any parent preferences or student background..."
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-base sm:text-sm"
             />
           </div>
 
@@ -270,7 +279,7 @@ export function SessionsScheduler({
             <button
               type="submit"
               disabled={submitting || eligibleLeads.length === 0}
-              className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
+              className="min-h-[46px] w-full rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-50 sm:w-auto"
             >
               {submitting ? "Scheduling..." : "Confirm Session"}
             </button>
@@ -352,13 +361,13 @@ export function SessionsScheduler({
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center">
                       {session.meeting_link && (
                         <a
                           href={session.meeting_link}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                          className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                         >
                           <Video className="h-3.5 w-3.5 text-indigo-600" />
                           Join Room
@@ -367,10 +376,10 @@ export function SessionsScheduler({
                       {session.status !== "completed" && (
                         <Link
                           href={`/post-demo?sessionId=${session.id}`}
-                          className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-500"
+                          className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-500"
                         >
                           <ClipboardCheck className="h-3.5 w-3.5" />
-                          Submit Feedback
+                          Feedback
                         </Link>
                       )}
                     </div>

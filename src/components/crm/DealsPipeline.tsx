@@ -145,12 +145,12 @@ export function DealsPipeline({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+          <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
             Deals Pipeline
           </h1>
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="mt-1 text-xs text-slate-500 sm:text-sm">
             Track opportunities across sales stages. Only deal owners, managers, and admins can move or delete deals.
           </p>
         </div>
@@ -159,7 +159,7 @@ export function DealsPipeline({
           <button
             type="button"
             onClick={() => setShowForm((v) => !v)}
-            className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-indigo-500"
+            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-500 sm:w-auto"
           >
             <Plus className="h-4 w-4" />
             {showForm ? "Close" : "New Deal"}
@@ -322,7 +322,7 @@ export function DealsPipeline({
                             onChange={(e) =>
                               handleStageChange(deal, e.target.value as DealStage)
                             }
-                            className="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 disabled:cursor-not-allowed disabled:bg-slate-100"
+                            className="min-h-[40px] flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-700 disabled:cursor-not-allowed disabled:bg-slate-100 sm:min-h-[32px] sm:flex-none"
                           >
                             {STAGES.map((s) => (
                               <option key={s.key} value={s.key}>
@@ -335,10 +335,10 @@ export function DealsPipeline({
                             <button
                               type="button"
                               onClick={() => handleDelete(deal)}
-                              className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                              className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 sm:h-8 sm:w-8"
                               title="Delete deal"
                             >
-                              <Trash2 className="h-3.5 w-3.5" />
+                              <Trash2 className="h-4 w-4" />
                             </button>
                           )}
                         </div>
