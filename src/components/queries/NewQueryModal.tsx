@@ -17,6 +17,7 @@ interface NewQueryModalProps {
     contact_number: string;
     student_count: number;
     student_names: string[];
+    student_ages?: string[];
     remarks?: string | null;
     initial_statuses: InitialQueryStatus[];
     cancellation_reason?: CancellationReason | null;
@@ -34,6 +35,7 @@ export function NewQueryModal({
   const [contactNumber, setContactNumber] = useState("");
   const [studentCount, setStudentCount] = useState(1);
   const [studentNames, setStudentNames] = useState<string[]>([""]);
+  const [studentAges, setStudentAges] = useState<string[]>([""]);
   const [remarks, setRemarks] = useState("");
   const [selectedStatuses, setSelectedStatuses] = useState<
     InitialQueryStatus[]
@@ -51,10 +53,21 @@ export function NewQueryModal({
     setStudentNames((prev) =>
       Array.from({ length: nextCount }, (_, i) => prev[i] ?? "")
     );
+    setStudentAges((prev) =>
+      Array.from({ length: nextCount }, (_, i) => prev[i] ?? "")
+    );
   }
 
   function handleNameChange(index: number, value: string) {
     setStudentNames((prev) => {
+      const copy = [...prev];
+      copy[index] = value;
+      return copy;
+    });
+  }
+
+  function handleAgeChange(index: number, value: string) {
+    setStudentAges((prev) => {
       const copy = [...prev];
       copy[index] = value;
       return copy;
@@ -107,6 +120,7 @@ export function NewQueryModal({
       contact_number: cleanedPhone,
       student_count: studentCount,
       student_names: studentNames.slice(0, studentCount),
+      student_ages: studentAges.slice(0, studentCount),
       remarks: remarks.trim() || null,
       initial_statuses: selectedStatuses,
       ...(isCancelledSelected &&
@@ -122,6 +136,7 @@ export function NewQueryModal({
     setContactNumber("");
     setStudentCount(1);
     setStudentNames([""]);
+    setStudentAges([""]);
     setRemarks("");
     setSelectedStatuses(["not_applied"]);
     setCancellationReason("");
@@ -210,28 +225,47 @@ export function NewQueryModal({
             </div>
           </div>
 
-          {/* Dynamic Student Name Inputs */}
+          {/* Dynamic Student Name & Age Inputs */}
           <div className="space-y-2.5 rounded-2xl bg-slate-50 p-3.5">
             <p className="text-xs font-medium text-slate-500">
-              Student Names (Optional — blank saves automatically as{" "}
+              Student Details (Optional — blank Name or Age saves automatically as{" "}
               <strong>NA</strong>)
             </p>
             {Array.from({ length: studentCount }, (_, idx) => (
-              <div key={idx}>
-                <label
-                  htmlFor={`student-name-${idx}`}
-                  className="block text-xs font-medium text-slate-700"
-                >
-                  Name of Student {idx + 1}
-                </label>
-                <input
-                  id={`student-name-${idx}`}
-                  type="text"
-                  value={studentNames[idx] ?? ""}
-                  onChange={(e) => handleNameChange(idx, e.target.value)}
-                  placeholder="Leave blank for NA"
-                  className="mt-1 min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none"
-                />
+              <div key={idx} className="grid grid-cols-[1fr_92px] gap-2">
+                <div>
+                  <label
+                    htmlFor={`student-name-${idx}`}
+                    className="block text-xs font-medium text-slate-700"
+                  >
+                    Name of Student {idx + 1}
+                  </label>
+                  <input
+                    id={`student-name-${idx}`}
+                    type="text"
+                    value={studentNames[idx] ?? ""}
+                    onChange={(e) => handleNameChange(idx, e.target.value)}
+                    placeholder="Blank = NA"
+                    className="mt-1 min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor={`student-age-${idx}`}
+                    className="block text-xs font-medium text-slate-700"
+                  >
+                    Age
+                  </label>
+                  <input
+                    id={`student-age-${idx}`}
+                    type="text"
+                    inputMode="numeric"
+                    value={studentAges[idx] ?? ""}
+                    onChange={(e) => handleAgeChange(idx, e.target.value)}
+                    placeholder="NA"
+                    className="mt-1 min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-center text-base text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none"
+                  />
+                </div>
               </div>
             ))}
           </div>
@@ -247,7 +281,7 @@ export function NewQueryModal({
               </span>
             </div>
             <p className="mt-0.5 text-[11px] text-slate-500">
-              Tap to combine active states (e.g., Confirm + Applied or Communication in Progress).
+              Tap to combine active states (e.g., Confirm + Applied or Not Enrolled).
             </p>
 
             <div

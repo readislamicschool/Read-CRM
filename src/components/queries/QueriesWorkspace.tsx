@@ -15,6 +15,7 @@ import type { CancellationReason } from "@/types/database";
 import { hasPermission } from "@/lib/rbac";
 import type { InitialQueryStatus } from "@/lib/query-constants";
 import { useQueryData } from "./QueryDataProvider";
+import { EditQueryModal } from "./EditQueryModal";
 import { NewQueryModal } from "./NewQueryModal";
 import { StudentCard } from "./StudentCard";
 
@@ -33,15 +34,30 @@ export function QueriesWorkspace({ mode }: QueriesWorkspaceProps) {
     setBanner,
     refreshData,
     createQuery,
+    updateQuery,
     updateStudent,
   } = useQueryData();
 
   const [search, setSearch] = useState("");
   const [quickFilter, setQuickFilter] = useState<string>("all");
   const [newQueryOpen, setNewQueryOpen] = useState(false);
+  const [editingQueryId, setEditingQueryId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const canCreateQuery = hasPermission(role, "queries:create");
+
+  const editingQuery = useMemo(
+    () => (editingQueryId ? queries.find((q) => q.id === editingQueryId) ?? null : null),
+    [queries, editingQueryId]
+  );
+
+  const editingChildStudents = useMemo(
+    () =>
+      editingQueryId
+        ? students.filter((s) => s.query_id === editingQueryId)
+        : [],
+    [students, editingQueryId]
+  );
 
   const queryCountMap = useMemo(() => {
     const map = new Map<string, number>();
@@ -96,6 +112,7 @@ export function QueriesWorkspace({ mode }: QueriesWorkspaceProps) {
       return (
         s.contact_number.toLowerCase().includes(q) ||
         s.student_name.toLowerCase().includes(q) ||
+        (s.student_age?.toLowerCase().includes(q) ?? false) ||
         (s.remarks?.toLowerCase().includes(q) ?? false)
       );
     });
@@ -105,6 +122,7 @@ export function QueriesWorkspace({ mode }: QueriesWorkspaceProps) {
     contact_number: string;
     student_count: number;
     student_names: string[];
+    student_ages?: string[];
     remarks?: string | null;
     initial_statuses: InitialQueryStatus[];
     cancellation_reason?: CancellationReason | null;
@@ -266,7 +284,7 @@ export function QueriesWorkspace({ mode }: QueriesWorkspaceProps) {
       </div>
 
       {/* Stacked Student Cards */}
-      <div className="space-y-3">
+      <div className="space-y-3.5">
         {scopedStudents.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
             No matching student queries found.
@@ -286,6 +304,7 @@ export function QueriesWorkspace({ mode }: QueriesWorkspaceProps) {
                   : null
               }
               onUpdateStudent={updateStudent}
+              onEditQuery={(queryId) => setEditingQueryId(queryId)}
             />
           ))
         )}
@@ -309,6 +328,13 @@ export function QueriesWorkspace({ mode }: QueriesWorkspaceProps) {
         onClose={() => setNewQueryOpen(false)}
         onCreate={handleCreateQuery}
         submitting={submitting}
+      />
+
+      <EditQueryModal
+        query={editingQuery}
+        childStudents={editingChildStudents}
+        onClose={() => setEditingQueryId(null)}
+        onSave={updateQuery}
       />
     </div>
   );

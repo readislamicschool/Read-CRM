@@ -68,6 +68,7 @@ export type StudentRecord = {
   contact_number: string;
   student_index: number;
   student_name: string;
+  student_age: string;
   remarks: string | null;
   application_status: ApplicationStatus;
   communication_status: CommunicationStatus;

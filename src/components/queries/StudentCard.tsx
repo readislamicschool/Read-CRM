@@ -9,6 +9,7 @@ import {
   ClipboardCheck,
   FileCheck2,
   MessageSquarePlus,
+  Pencil,
   Phone,
   ShieldAlert,
   Sparkles,
@@ -55,6 +56,7 @@ interface StudentCardProps {
     studentId: string,
     payload: Record<string, unknown>
   ) => Promise<boolean>;
+  onEditQuery?: (queryId: string) => void;
 }
 
 export function StudentCard({
@@ -63,6 +65,7 @@ export function StudentCard({
   role,
   defaultTab = null,
   onUpdateStudent,
+  onEditQuery,
 }: StudentCardProps) {
   const [isExpanded, setIsExpanded] = useState(false);
   const [activeTab, setActiveTab] = useState<Exclude<SectionTab, null>>(
@@ -117,6 +120,8 @@ export function StudentCard({
   const canRequestDemo = hasPermission(role, "students:request_demo");
   const canManageDemo = hasPermission(role, "students:manage_demo");
   const canEditOutcome = hasPermission(role, "students:update_outcome");
+  const canEditQueryDetails =
+    hasPermission(role, "queries:create") && Boolean(onEditQuery);
   const isAssessCoordinator = role === "assessment_coordinator";
 
   async function runUpdate(payload: Record<string, unknown>) {
@@ -206,22 +211,14 @@ export function StudentCard({
       setShowCancelForm(true);
       return;
     }
-    if (outcome === "not_enrolled" && student.is_confirmed) {
-      setLocalError("Clear Confirm status before marking Not Enrolled.");
-      return;
-    }
     setShowCancelForm(false);
     await runUpdate({ final_outcome: outcome });
   }
 
   async function handleToggleConfirm() {
-    if (
-      !student.is_confirmed &&
-      (student.final_outcome === "cancelled" ||
-        student.final_outcome === "not_enrolled")
-    ) {
+    if (!student.is_confirmed && student.final_outcome === "cancelled") {
       setLocalError(
-        "Confirm cannot be combined with Cancelled or Not Enrolled. Reset outcome first."
+        "Confirm cannot be combined with Cancelled. Reset outcome first."
       );
       return;
     }
@@ -247,12 +244,10 @@ export function StudentCard({
   const assessMeta = ASSESSMENT_META[student.assessment_status];
   const demoMeta = DEMO_META[student.demo_status];
   const outcomeMeta = OUTCOME_META[student.final_outcome];
-  const isOutcomeBlockingConfirm =
-    student.final_outcome === "cancelled" ||
-    student.final_outcome === "not_enrolled";
+  const isOutcomeBlockingConfirm = student.final_outcome === "cancelled";
 
   return (
-    <article className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs transition">
+    <article className="rounded-2xl border-2 border-slate-300/85 bg-white p-4 shadow-sm ring-1 ring-slate-900/[0.03] transition hover:border-slate-400/80">
       {/* Header Row: Student Name + Phone + Applied Toggle */}
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
@@ -264,6 +259,9 @@ export function StudentCard({
                 student.student_name
               )}
             </h3>
+            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+              Age: {student.student_age || "NA"}
+            </span>
             {totalInQuery > 1 && (
               <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
                 #{student.student_index} of {totalInQuery}
@@ -313,27 +311,42 @@ export function StudentCard({
           )}
         </div>
 
-        {/* Applied / Not Applied Quick Toggle */}
-        <button
-          type="button"
-          disabled={!canEditApplication}
-          onClick={() =>
-            runUpdate({
-              application_status:
-                student.application_status === "applied" ? "not_applied" : "applied",
-            })
-          }
-          className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition ${
-            appMeta.badgeClass
-          } ${
-            canEditApplication
-              ? "cursor-pointer active:scale-95"
-              : "cursor-default opacity-90"
-          }`}
-        >
-          <FileCheck2 className="h-4 w-4" />
-          {appMeta.label}
-        </button>
+        {/* Edit Enquiry + Applied Toggle */}
+        <div className="flex shrink-0 items-center gap-1.5">
+          {canEditQueryDetails && onEditQuery && (
+            <button
+              type="button"
+              onClick={() => onEditQuery(student.query_id)}
+              aria-label={`Edit primary details for ${student.student_name}`}
+              title="Edit contact number, name & student count"
+              className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 active:scale-95"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Edit</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            disabled={!canEditApplication}
+            onClick={() =>
+              runUpdate({
+                application_status:
+                  student.application_status === "applied" ? "not_applied" : "applied",
+              })
+            }
+            className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition ${
+              appMeta.badgeClass
+            } ${
+              canEditApplication
+                ? "cursor-pointer active:scale-95"
+                : "cursor-default opacity-90"
+            }`}
+          >
+            <FileCheck2 className="h-4 w-4" />
+            {appMeta.label}
+          </button>
+        </div>
       </div>
 
       {/* Compact Card Action Row: Update Status + Direct WhatsApp Chat */}
@@ -380,8 +393,8 @@ export function StudentCard({
               <p className="text-xs font-bold text-slate-800">Confirm Status</p>
               <p className="text-[11px] text-slate-500">
                 {isOutcomeBlockingConfirm
-                  ? "Disabled while Cancelled or Not Enrolled"
-                  : "Combine with Applied, Not Applied, or Communication in Progress"}
+                  ? "Disabled while Cancelled"
+                  : "Combine with Applied, Not Applied, Communication in Progress, Enrolled, or Not Enrolled"}
               </p>
             </div>
             <button
@@ -859,15 +872,13 @@ export function StudentCard({
 
             <button
               type="button"
-              disabled={!canEditOutcome || saving || student.is_confirmed}
+              disabled={!canEditOutcome || saving}
               onClick={() => handleSetOutcome("not_enrolled")}
               className={`min-h-[48px] rounded-xl border px-2 py-2 text-xs font-semibold transition ${
                 student.final_outcome === "not_enrolled"
                   ? "border-orange-600 bg-orange-500 text-white"
-                  : student.is_confirmed
-                  ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 opacity-55"
                   : "border-slate-300 bg-white text-slate-700"
-              }`}
+              } disabled:opacity-60`}
             >
               Not Enrolled
             </button>
@@ -894,9 +905,9 @@ export function StudentCard({
               <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
                 <span>
                   {student.is_confirmed
-                    ? "Not Enrolled & Cancelled are disabled while Confirm is active."
+                    ? "Cancelled is disabled while Confirm is active."
                     : isOutcomeBlockingConfirm
-                    ? "Confirm is disabled while Cancelled or Not Enrolled is active."
+                    ? "Confirm is disabled while Cancelled is active."
                     : "Outcome recorded."}
                 </span>
                 {student.final_outcome !== "pending" && (

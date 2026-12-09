@@ -33,10 +33,19 @@ export interface CreateQueryPayload {
   contact_number: string;
   student_count: number;
   student_names: string[];
+  student_ages?: string[];
   remarks?: string | null;
   initial_statuses: InitialQueryStatus[];
   cancellation_reason?: CancellationReason | null;
   cancellation_custom_reason?: string | null;
+}
+
+export interface UpdateQueryPayload {
+  contact_number: string;
+  student_count: number;
+  student_names: string[];
+  student_ages?: string[];
+  remarks?: string | null;
 }
 
 interface QueryDataContextValue {
@@ -53,6 +62,7 @@ interface QueryDataContextValue {
   setBanner: (banner: BannerMessage | null) => void;
   refreshData: (force?: boolean) => Promise<void>;
   createQuery: (payload: CreateQueryPayload) => Promise<boolean>;
+  updateQuery: (queryId: string, payload: UpdateQueryPayload) => Promise<boolean>;
   updateStudent: (
     studentId: string,
     payload: Record<string, unknown>
@@ -69,6 +79,10 @@ function applyOptimisticStudentPatch(
   const now = new Date().toISOString();
   const updated: StudentRecord = { ...student, updated_at: now };
 
+  if (payload.student_age !== undefined) {
+    const trimmedAge = String(payload.student_age ?? "").trim();
+    updated.student_age = trimmedAge.length > 0 ? trimmedAge : "NA";
+  }
   if (payload.remarks !== undefined) {
     updated.remarks = (payload.remarks as string | null)?.trim() || null;
   }
@@ -152,14 +166,13 @@ function applyOptimisticStudentPatch(
       (payload.post_demo_feedback as string | null) ?? null;
   }
 
-  // Mutual exclusion between Confirm and Cancelled / Not Enrolled
+  // Mutual exclusion between Confirm and Cancelled only
   if (typeof payload.is_confirmed === "boolean") {
     updated.is_confirmed = payload.is_confirmed;
     if (
       payload.is_confirmed &&
       payload.final_outcome === undefined &&
-      (updated.final_outcome === "cancelled" ||
-        updated.final_outcome === "not_enrolled")
+      updated.final_outcome === "cancelled"
     ) {
       updated.final_outcome = "pending";
       updated.cancellation_reason = null;
@@ -174,11 +187,6 @@ function applyOptimisticStudentPatch(
     if (updated.final_outcome === "cancelled") {
       updated.is_confirmed = false;
       updated.cancelled_at = now;
-    } else if (updated.final_outcome === "not_enrolled") {
-      updated.is_confirmed = false;
-      updated.cancellation_reason = null;
-      updated.cancellation_custom_reason = null;
-      updated.cancelled_at = null;
     } else {
       updated.cancellation_reason = null;
       updated.cancellation_custom_reason = null;
@@ -225,6 +233,11 @@ export function QueryDataProvider({
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [lastFetchedAt, setLastFetchedAt] = useState<number>(() => Date.now());
   const [banner, setBanner] = useState<BannerMessage | null>(null);
+
+  const queriesRef = useRef<QueryRecord[]>(initialQueries);
+  useEffect(() => {
+    queriesRef.current = queries;
+  }, [queries]);
 
   const studentsRef = useRef<StudentRecord[]>(initialStudents);
   useEffect(() => {
@@ -352,13 +365,15 @@ export function QueryDataProvider({
         const newStudents: StudentRecord[] = Array.from(
           { length: payload.student_count },
           (_, idx) => {
-            const raw = payload.student_names[idx]?.trim();
+            const rawName = payload.student_names[idx]?.trim();
+            const rawAge = payload.student_ages?.[idx]?.trim();
             return {
               id: `stu-preview-${Date.now()}-${idx}`,
               query_id: queryId,
               contact_number: payload.contact_number,
               student_index: idx + 1,
-              student_name: raw && raw.length > 0 ? raw : "NA",
+              student_name: rawName && rawName.length > 0 ? rawName : "NA",
+              student_age: rawAge && rawAge.length > 0 ? rawAge : "NA",
               remarks: cleanedRemarks,
               ...statusFields,
               communication_notes: [],
@@ -418,6 +433,169 @@ export function QueryDataProvider({
       return true;
     },
     [supabaseConfigured, userId]
+  );
+
+  const updateQuery = useCallback(
+    async (queryId: string, payload: UpdateQueryPayload): Promise<boolean> => {
+      setBanner(null);
+
+      const prevQueries = queriesRef.current;
+      const prevStudents = studentsRef.current;
+      const targetQuery = prevQueries.find((q) => q.id === queryId);
+      if (!targetQuery) return false;
+
+      const now = new Date().toISOString();
+      const contactNumber = payload.contact_number.trim();
+      const nextCount = payload.student_count;
+      const cleanedRemarks = payload.remarks?.trim() || null;
+
+      // Build optimistic query & child students
+      const optimisticQuery: QueryRecord = {
+        ...targetQuery,
+        contact_number: contactNumber,
+        student_count: nextCount,
+        remarks: cleanedRemarks,
+        updated_at: now,
+      };
+
+      const existingChildren = prevStudents
+        .filter((s) => s.query_id === queryId)
+        .sort((a, b) => a.student_index - b.student_index);
+      const existingByIndex = new Map<number, StudentRecord>();
+      for (const stu of existingChildren) {
+        existingByIndex.set(stu.student_index, stu);
+      }
+
+      const nextChildren: StudentRecord[] = [];
+      for (let idx = 1; idx <= nextCount; idx++) {
+        const rawName = payload.student_names[idx - 1]?.trim();
+        const cleanedName = rawName && rawName.length > 0 ? rawName : "NA";
+        const rawAge = payload.student_ages?.[idx - 1]?.trim();
+        const cleanedAge = rawAge && rawAge.length > 0 ? rawAge : "NA";
+        const existing = existingByIndex.get(idx);
+        if (existing) {
+          nextChildren.push({
+            ...existing,
+            contact_number: contactNumber,
+            student_name: cleanedName,
+            student_age: cleanedAge,
+            remarks: cleanedRemarks,
+            updated_at: now,
+          });
+        } else {
+          nextChildren.push({
+            id: `stu-opt-${Date.now()}-${idx}`,
+            query_id: queryId,
+            contact_number: contactNumber,
+            student_index: idx,
+            student_name: cleanedName,
+            student_age: cleanedAge,
+            remarks: cleanedRemarks,
+            application_status: "not_applied",
+            communication_status: "pending",
+            communication_notes: [],
+            assessment_status: "none",
+            assessment_teacher_name: null,
+            assessment_scheduled_at: null,
+            assessment_enrolled_level: null,
+            assessment_feedback: null,
+            assessment_submitted_at: null,
+            demo_status: "none",
+            demo_requested_at: null,
+            demo_teacher_name: null,
+            demo_scheduled_at: null,
+            demo_finished_at: null,
+            post_demo_feedback: null,
+            is_confirmed: false,
+            final_outcome: "pending",
+            cancellation_reason: null,
+            cancellation_custom_reason: null,
+            cancelled_at: null,
+            created_at: now,
+            updated_at: now,
+          });
+        }
+      }
+
+      // Apply 0ms optimistic update
+      setQueries((prev) =>
+        prev.map((q) => (q.id === queryId ? optimisticQuery : q))
+      );
+      setStudents((prev) => {
+        const remaining = prev.filter((s) => s.query_id !== queryId);
+        // Preserve newly added/updated students near the top or original order
+        const firstIdx = prev.findIndex((s) => s.query_id === queryId);
+        if (firstIdx === -1) return [...nextChildren, ...remaining];
+        const before = prev
+          .slice(0, firstIdx)
+          .filter((s) => s.query_id !== queryId);
+        const after = prev
+          .slice(firstIdx)
+          .filter((s) => s.query_id !== queryId);
+        return [...before, ...nextChildren, ...after];
+      });
+
+      if (!supabaseConfigured) {
+        setBanner({
+          type: "success",
+          text: `Updated enquiry details for ${contactNumber} (${nextCount} student${
+            nextCount > 1 ? "s" : ""
+          }).`,
+        });
+        return true;
+      }
+
+      try {
+        const res = await fetch(`/api/queries/${queryId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setQueries(prevQueries);
+          setStudents(prevStudents);
+          setBanner({
+            type: "error",
+            text: data.error || "Failed to update enquiry details",
+          });
+          return false;
+        }
+
+        const serverQuery = data.query as QueryRecord;
+        const serverStudents = (data.students as StudentRecord[]) ?? [];
+
+        setQueries((prev) =>
+          prev.map((q) => (q.id === queryId ? serverQuery : q))
+        );
+        setStudents((prev) => {
+          const firstIdx = prev.findIndex((s) => s.query_id === queryId);
+          const remaining = prev.filter((s) => s.query_id !== queryId);
+          if (firstIdx === -1) return [...serverStudents, ...remaining];
+          const before = prev
+            .slice(0, firstIdx)
+            .filter((s) => s.query_id !== queryId);
+          const after = prev
+            .slice(firstIdx)
+            .filter((s) => s.query_id !== queryId);
+          return [...before, ...serverStudents, ...after];
+        });
+        setBanner({
+          type: "success",
+          text: `Updated enquiry details for ${serverQuery.contact_number}.`,
+        });
+        return true;
+      } catch {
+        setQueries(prevQueries);
+        setStudents(prevStudents);
+        setBanner({
+          type: "error",
+          text: "Network error — enquiry edits reverted.",
+        });
+        return false;
+      }
+    },
+    [supabaseConfigured]
   );
 
   const updateStudent = useCallback(
@@ -500,6 +678,7 @@ export function QueryDataProvider({
       setBanner,
       refreshData,
       createQuery,
+      updateQuery,
       updateStudent,
     }),
     [
@@ -515,6 +694,7 @@ export function QueryDataProvider({
       banner,
       refreshData,
       createQuery,
+      updateQuery,
       updateStudent,
     ]
   );

@@ -160,7 +160,7 @@ export const INITIAL_STATUS_OPTIONS: Array<{
 const MUTUALLY_EXCLUSIVE_GROUPS: InitialQueryStatus[][] = [
   ["applied", "not_applied"],
   ["enrolled", "not_enrolled", "cancelled"],
-  ["confirm", "not_enrolled", "cancelled"],
+  ["confirm", "cancelled"],
 ];
 
 export function getConflictingInitialStatuses(
@@ -224,10 +224,7 @@ export function resolveInitialStatusFields(params: {
       : "none",
     demo_status: statuses.includes("requested_demo") ? "requested" : "none",
     demo_requested_at: statuses.includes("requested_demo") ? now : null,
-    is_confirmed:
-      statuses.includes("confirm") &&
-      !statuses.includes("not_enrolled") &&
-      !statuses.includes("cancelled"),
+    is_confirmed: statuses.includes("confirm") && !statuses.includes("cancelled"),
     final_outcome: statuses.includes("enrolled")
       ? "enrolled"
       : statuses.includes("not_enrolled")

@@ -56,6 +56,7 @@ export async function POST(request: Request) {
     contact_number?: string;
     student_count?: number;
     student_names?: string[];
+    student_ages?: string[];
     remarks?: string | null;
     initial_statuses?: InitialQueryStatus[];
     initial_status?: InitialQueryStatus;
@@ -126,13 +127,16 @@ export async function POST(request: Request) {
   }
 
   const rawNames = Array.isArray(body?.student_names) ? body.student_names : [];
+  const rawAges = Array.isArray(body?.student_ages) ? body.student_ages : [];
   const studentRowsToInsert = Array.from({ length: count }, (_, idx) => {
-    const raw = rawNames[idx]?.trim();
+    const rawName = rawNames[idx]?.trim();
+    const rawAge = rawAges[idx]?.trim();
     return {
       query_id: queryRow.id,
       contact_number: contactNumber,
       student_index: idx + 1,
-      student_name: raw && raw.length > 0 ? raw : "NA",
+      student_name: rawName && rawName.length > 0 ? rawName : "NA",
+      student_age: rawAge && rawAge.length > 0 ? rawAge : "NA",
       remarks,
       ...statusFields,
     };

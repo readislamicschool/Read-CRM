@@ -133,18 +133,15 @@ export async function PATCH(
     );
   }
 
-  // Validate mutual exclusion between Confirm and Cancelled / Not Enrolled
+  // Validate mutual exclusion between Confirm and Cancelled only
   const explicitConfirm =
     typeof body.is_confirmed === "boolean" ? body.is_confirmed : undefined;
   const nextOutcome = (body.final_outcome ??
     existing.final_outcome) as FinalOutcome;
 
-  if (
-    explicitConfirm === true &&
-    (body.final_outcome === "cancelled" || body.final_outcome === "not_enrolled")
-  ) {
+  if (explicitConfirm === true && body.final_outcome === "cancelled") {
     return NextResponse.json(
-      { error: "Confirm cannot be combined with Cancelled or Not Enrolled" },
+      { error: "Confirm cannot be combined with Cancelled" },
       { status: 400 }
     );
   }
@@ -153,8 +150,7 @@ export async function PATCH(
   const effectiveOutcome =
     explicitConfirm === true &&
     body.final_outcome === undefined &&
-    (existing.final_outcome === "cancelled" ||
-      existing.final_outcome === "not_enrolled")
+    existing.final_outcome === "cancelled"
       ? ("pending" as FinalOutcome)
       : nextOutcome;
 
@@ -191,6 +187,10 @@ export async function PATCH(
   if (body.student_name !== undefined) {
     const trimmed = String(body.student_name).trim();
     updateData.student_name = trimmed.length > 0 ? trimmed : "NA";
+  }
+  if (body.student_age !== undefined) {
+    const trimmedAge = String(body.student_age ?? "").trim();
+    updateData.student_age = trimmedAge.length > 0 ? trimmedAge : "NA";
   }
   if (body.remarks !== undefined) {
     updateData.remarks = String(body.remarks || "").trim() || null;
@@ -282,8 +282,7 @@ export async function PATCH(
     if (
       body.is_confirmed &&
       body.final_outcome === undefined &&
-      (existing.final_outcome === "cancelled" ||
-        existing.final_outcome === "not_enrolled")
+      existing.final_outcome === "cancelled"
     ) {
       updateData.final_outcome = "pending";
       updateData.cancellation_reason = null;
@@ -296,11 +295,6 @@ export async function PATCH(
     if (body.final_outcome === "cancelled") {
       updateData.is_confirmed = false;
       updateData.cancelled_at = new Date().toISOString();
-    } else if (body.final_outcome === "not_enrolled") {
-      updateData.is_confirmed = false;
-      updateData.cancellation_reason = null;
-      updateData.cancellation_custom_reason = null;
-      updateData.cancelled_at = null;
     } else {
       updateData.cancellation_reason = null;
       updateData.cancellation_custom_reason = null;
