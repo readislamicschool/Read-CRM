@@ -56,6 +56,7 @@ export async function POST(request: Request) {
     contact_number?: string;
     student_count?: number;
     student_names?: string[];
+    remarks?: string | null;
     initial_statuses?: InitialQueryStatus[];
     initial_status?: InitialQueryStatus;
     cancellation_reason?: CancellationReason | null;
@@ -98,6 +99,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: conflictError }, { status: 400 });
   }
 
+  const remarks = body?.remarks?.trim() || null;
+
   const statusFields = resolveInitialStatusFields({
     initialStatuses: rawStatuses,
     cancellationReason: body?.cancellation_reason ?? null,
@@ -109,6 +112,7 @@ export async function POST(request: Request) {
     .insert({
       contact_number: contactNumber,
       student_count: count,
+      remarks,
       created_by: auth.user.id,
     })
     .select()
@@ -129,6 +133,7 @@ export async function POST(request: Request) {
       contact_number: contactNumber,
       student_index: idx + 1,
       student_name: raw && raw.length > 0 ? raw : "NA",
+      remarks,
       ...statusFields,
     };
   });

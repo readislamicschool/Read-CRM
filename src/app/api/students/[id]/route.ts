@@ -192,6 +192,9 @@ export async function PATCH(
     const trimmed = String(body.student_name).trim();
     updateData.student_name = trimmed.length > 0 ? trimmed : "NA";
   }
+  if (body.remarks !== undefined) {
+    updateData.remarks = String(body.remarks || "").trim() || null;
+  }
   if (body.application_status !== undefined) {
     updateData.application_status = body.application_status as ApplicationStatus;
   }

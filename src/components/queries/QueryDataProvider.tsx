@@ -33,6 +33,7 @@ export interface CreateQueryPayload {
   contact_number: string;
   student_count: number;
   student_names: string[];
+  remarks?: string | null;
   initial_statuses: InitialQueryStatus[];
   cancellation_reason?: CancellationReason | null;
   cancellation_custom_reason?: string | null;
@@ -68,6 +69,9 @@ function applyOptimisticStudentPatch(
   const now = new Date().toISOString();
   const updated: StudentRecord = { ...student, updated_at: now };
 
+  if (payload.remarks !== undefined) {
+    updated.remarks = (payload.remarks as string | null)?.trim() || null;
+  }
   if (typeof payload.application_status === "string") {
     updated.application_status =
       payload.application_status as StudentRecord["application_status"];
@@ -333,10 +337,13 @@ export function QueryDataProvider({
           nowIso: now,
         });
 
+        const cleanedRemarks = payload.remarks?.trim() || null;
+
         const newQuery: QueryRecord = {
           id: queryId,
           contact_number: payload.contact_number,
           student_count: payload.student_count,
+          remarks: cleanedRemarks,
           created_by: userId,
           created_at: now,
           updated_at: now,
@@ -352,6 +359,7 @@ export function QueryDataProvider({
               contact_number: payload.contact_number,
               student_index: idx + 1,
               student_name: raw && raw.length > 0 ? raw : "NA",
+              remarks: cleanedRemarks,
               ...statusFields,
               communication_notes: [],
               assessment_teacher_name: null,

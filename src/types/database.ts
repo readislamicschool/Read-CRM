@@ -56,6 +56,7 @@ export type QueryRecord = {
   id: string;
   contact_number: string;
   student_count: number;
+  remarks: string | null;
   created_by: string | null;
   created_at: string;
   updated_at: string;
@@ -67,6 +68,7 @@ export type StudentRecord = {
   contact_number: string;
   student_index: number;
   student_name: string;
+  remarks: string | null;
   application_status: ApplicationStatus;
   communication_status: CommunicationStatus;
   communication_notes: CommunicationNote[];

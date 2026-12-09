@@ -17,6 +17,7 @@ interface NewQueryModalProps {
     contact_number: string;
     student_count: number;
     student_names: string[];
+    remarks?: string | null;
     initial_statuses: InitialQueryStatus[];
     cancellation_reason?: CancellationReason | null;
     cancellation_custom_reason?: string | null;
@@ -33,6 +34,7 @@ export function NewQueryModal({
   const [contactNumber, setContactNumber] = useState("");
   const [studentCount, setStudentCount] = useState(1);
   const [studentNames, setStudentNames] = useState<string[]>([""]);
+  const [remarks, setRemarks] = useState("");
   const [selectedStatuses, setSelectedStatuses] = useState<
     InitialQueryStatus[]
   >(["not_applied"]);
@@ -105,6 +107,7 @@ export function NewQueryModal({
       contact_number: cleanedPhone,
       student_count: studentCount,
       student_names: studentNames.slice(0, studentCount),
+      remarks: remarks.trim() || null,
       initial_statuses: selectedStatuses,
       ...(isCancelledSelected &&
         cancellationReason && {
@@ -119,6 +122,7 @@ export function NewQueryModal({
     setContactNumber("");
     setStudentCount(1);
     setStudentNames([""]);
+    setRemarks("");
     setSelectedStatuses(["not_applied"]);
     setCancellationReason("");
     setCancellationCustomReason("");
@@ -348,6 +352,24 @@ export function NewQueryModal({
               )}
             </div>
           )}
+
+          {/* Optional Remarks Field */}
+          <div>
+            <label
+              htmlFor="new-query-remarks"
+              className="block text-xs font-semibold uppercase tracking-wide text-slate-600"
+            >
+              Remarks (Optional)
+            </label>
+            <textarea
+              id="new-query-remarks"
+              rows={2}
+              value={remarks}
+              onChange={(e) => setRemarks(e.target.value)}
+              placeholder="Add any remarks, preferred timings, or parent notes..."
+              className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none sm:text-sm"
+            />
+          </div>
         </div>
 
         <div className="mt-5 flex flex-col-reverse gap-2.5 sm:flex-row">

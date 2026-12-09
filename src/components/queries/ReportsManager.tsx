@@ -161,6 +161,9 @@ function formatCommunicationNotes(student: StudentRecord): string {
 
 function formatNotesSummary(student: StudentRecord): string {
   const notes: string[] = [];
+  if (student.remarks?.trim()) {
+    notes.push(`Remarks: ${student.remarks.trim()}`);
+  }
   const commNotes = formatCommunicationNotes(student);
   if (commNotes) {
     notes.push(`Comm: ${commNotes}`);
@@ -227,6 +230,7 @@ export function ReportsManager() {
         const haystack = [
           student.student_name,
           student.contact_number,
+          student.remarks ?? "",
           student.assessment_teacher_name ?? "",
           student.assessment_enrolled_level ?? "",
           student.demo_teacher_name ?? "",
@@ -530,6 +534,7 @@ export function ReportsManager() {
       "Query Group Size",
       "Application Status",
       "Confirm Status",
+      "Remarks",
       "Communication Status",
       "Communication Notes",
       "Assessment Status",
@@ -556,6 +561,7 @@ export function ReportsManager() {
         parentQuery?.student_count ?? "",
         APPLICATION_META[s.application_status].label,
         s.is_confirmed ? "Confirmed" : "No",
+        s.remarks ?? "",
         COMMUNICATION_META[s.communication_status].label,
         formatCommunicationNotes(s),
         ASSESSMENT_META[s.assessment_status].label,

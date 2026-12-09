@@ -95,7 +95,8 @@ export function QueriesWorkspace({ mode }: QueriesWorkspaceProps) {
       if (!q) return true;
       return (
         s.contact_number.toLowerCase().includes(q) ||
-        s.student_name.toLowerCase().includes(q)
+        s.student_name.toLowerCase().includes(q) ||
+        (s.remarks?.toLowerCase().includes(q) ?? false)
       );
     });
   }, [students, mode, search, quickFilter]);
@@ -104,6 +105,7 @@ export function QueriesWorkspace({ mode }: QueriesWorkspaceProps) {
     contact_number: string;
     student_count: number;
     student_names: string[];
+    remarks?: string | null;
     initial_statuses: InitialQueryStatus[];
     cancellation_reason?: CancellationReason | null;
     cancellation_custom_reason?: string | null;

@@ -304,6 +304,12 @@ export function StudentCard({
               </span>
             )}
           </div>
+          {student.remarks && (
+            <p className="mt-1.5 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs text-slate-600">
+              <span className="font-semibold text-slate-700">Remarks:</span>{" "}
+              {student.remarks}
+            </p>
+          )}
         </div>
 
         {/* Applied / Not Applied Quick Toggle */}
