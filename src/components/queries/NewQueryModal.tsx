@@ -1,10 +1,11 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { ListChecks, Phone, Plus, Send, Users, X } from "lucide-react";
+import { Check, Phone, Plus, Send, Users, X } from "lucide-react";
 import type { CancellationReason } from "@/types/database";
 import {
   CANCELLATION_REASONS,
+  getConflictingInitialStatuses,
   INITIAL_STATUS_OPTIONS,
   type InitialQueryStatus,
 } from "@/lib/query-constants";
@@ -16,7 +17,7 @@ interface NewQueryModalProps {
     contact_number: string;
     student_count: number;
     student_names: string[];
-    initial_status: InitialQueryStatus;
+    initial_statuses: InitialQueryStatus[];
     cancellation_reason?: CancellationReason | null;
     cancellation_custom_reason?: string | null;
   }) => Promise<void>;
@@ -32,8 +33,9 @@ export function NewQueryModal({
   const [contactNumber, setContactNumber] = useState("");
   const [studentCount, setStudentCount] = useState(1);
   const [studentNames, setStudentNames] = useState<string[]>([""]);
-  const [initialStatus, setInitialStatus] =
-    useState<InitialQueryStatus>("not_applied");
+  const [selectedStatuses, setSelectedStatuses] = useState<
+    InitialQueryStatus[]
+  >(["not_applied"]);
   const [cancellationReason, setCancellationReason] = useState<
     CancellationReason | ""
   >("");
@@ -57,6 +59,30 @@ export function NewQueryModal({
     });
   }
 
+  function handleToggleStatus(status: InitialQueryStatus) {
+    setError(null);
+    setSelectedStatuses((prev) => {
+      if (prev.includes(status)) {
+        const next = prev.filter((s) => s !== status);
+        if (status === "cancelled") {
+          setCancellationReason("");
+          setCancellationCustomReason("");
+        }
+        return next;
+      }
+
+      const conflicts = getConflictingInitialStatuses(prev, status);
+      const filtered = prev.filter((s) => !conflicts.includes(s));
+      if (conflicts.includes("cancelled")) {
+        setCancellationReason("");
+        setCancellationCustomReason("");
+      }
+      return [...filtered, status];
+    });
+  }
+
+  const isCancelledSelected = selectedStatuses.includes("cancelled");
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const cleanedPhone = contactNumber.trim();
@@ -66,7 +92,7 @@ export function NewQueryModal({
     }
 
     if (
-      initialStatus === "cancelled" &&
+      isCancelledSelected &&
       cancellationReason === "other" &&
       !cancellationCustomReason.trim()
     ) {
@@ -79,8 +105,8 @@ export function NewQueryModal({
       contact_number: cleanedPhone,
       student_count: studentCount,
       student_names: studentNames.slice(0, studentCount),
-      initial_status: initialStatus,
-      ...(initialStatus === "cancelled" &&
+      initial_statuses: selectedStatuses,
+      ...(isCancelledSelected &&
         cancellationReason && {
           cancellation_reason: cancellationReason,
           cancellation_custom_reason:
@@ -93,7 +119,7 @@ export function NewQueryModal({
     setContactNumber("");
     setStudentCount(1);
     setStudentNames([""]);
-    setInitialStatus("not_applied");
+    setSelectedStatuses(["not_applied"]);
     setCancellationReason("");
     setCancellationCustomReason("");
   }
@@ -206,35 +232,70 @@ export function NewQueryModal({
             ))}
           </div>
 
-          {/* Initial Status Dropdown Selector */}
+          {/* Multi-Select Status Checklist / Tags with Mutual Exclusion */}
           <div>
-            <label
-              htmlFor="new-query-initial-status"
-              className="block text-xs font-semibold uppercase tracking-wide text-slate-600"
+            <div className="flex items-center justify-between gap-2">
+              <span className="block text-xs font-semibold uppercase tracking-wide text-slate-600">
+                Initial Statuses (Multi-Select)
+              </span>
+              <span className="text-[11px] font-medium text-slate-400">
+                {selectedStatuses.length} selected
+              </span>
+            </div>
+            <p className="mt-0.5 text-[11px] text-slate-500">
+              Tap to combine active states (e.g., Applied + Communication in Progress).
+            </p>
+
+            <div
+              role="group"
+              aria-label="Initial Statuses"
+              className="mt-2 grid grid-cols-2 gap-2"
             >
-              Initial Status
-            </label>
-            <div className="relative mt-1.5">
-              <ListChecks className="pointer-events-none absolute top-3.5 left-3.5 h-5 w-5 text-slate-400" />
-              <select
-                id="new-query-initial-status"
-                value={initialStatus}
-                onChange={(e) =>
-                  setInitialStatus(e.target.value as InitialQueryStatus)
-                }
-                className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white py-2.5 pr-4 pl-11 text-base font-semibold text-slate-900 focus:border-emerald-600 focus:outline-none"
-              >
-                {INITIAL_STATUS_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
+              {INITIAL_STATUS_OPTIONS.map((opt) => {
+                const isSelected = selectedStatuses.includes(opt.value);
+                const conflicts = getConflictingInitialStatuses(
+                  selectedStatuses,
+                  opt.value
+                );
+                const isDisabled = !isSelected && conflicts.length > 0;
+
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    disabled={isDisabled}
+                    aria-pressed={isSelected}
+                    onClick={() => handleToggleStatus(opt.value)}
+                    className={`flex min-h-[48px] items-center justify-between gap-1.5 rounded-xl border px-3 py-2 text-left text-xs font-semibold transition ${
+                      isSelected
+                        ? opt.value === "cancelled"
+                          ? "border-rose-600 bg-rose-50 text-rose-800 ring-1 ring-rose-500/30"
+                          : "border-emerald-600 bg-emerald-50 text-emerald-900 ring-1 ring-emerald-500/30"
+                        : isDisabled
+                        ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 opacity-55"
+                        : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50 active:scale-[0.98]"
+                    }`}
+                  >
+                    <span className="leading-tight">{opt.label}</span>
+                    <span
+                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border ${
+                        isSelected
+                          ? opt.value === "cancelled"
+                            ? "border-rose-600 bg-rose-600 text-white"
+                            : "border-emerald-600 bg-emerald-600 text-white"
+                          : "border-slate-300 bg-white"
+                      }`}
+                    >
+                      {isSelected && <Check className="h-3.5 w-3.5" />}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
           {/* Optional Cancellation Reason when Cancelled is selected */}
-          {initialStatus === "cancelled" && (
+          {isCancelledSelected && (
             <div className="space-y-2.5 rounded-2xl border border-rose-200 bg-rose-50/50 p-3.5">
               <div>
                 <label

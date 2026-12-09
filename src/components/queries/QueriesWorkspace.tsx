@@ -162,7 +162,7 @@ export function QueriesWorkspace({
     contact_number: string;
     student_count: number;
     student_names: string[];
-    initial_status: InitialQueryStatus;
+    initial_statuses: InitialQueryStatus[];
     cancellation_reason?: CancellationReason | null;
     cancellation_custom_reason?: string | null;
   }) {
@@ -174,7 +174,7 @@ export function QueriesWorkspace({
         const now = new Date().toISOString();
         const queryId = `qry-preview-${Date.now()}`;
         const statusFields = resolveInitialStatusFields({
-          initialStatus: payload.initial_status,
+          initialStatuses: payload.initial_statuses,
           cancellationReason: payload.cancellation_reason,
           cancellationCustomReason: payload.cancellation_custom_reason,
           nowIso: now,

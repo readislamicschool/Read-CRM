@@ -3,6 +3,7 @@ import { authorizeApiRequest } from "@/lib/auth";
 import {
   INITIAL_STATUS_OPTIONS,
   resolveInitialStatusFields,
+  validateInitialStatuses,
   type InitialQueryStatus,
 } from "@/lib/query-constants";
 import type { CancellationReason } from "@/types/database";
@@ -55,6 +56,7 @@ export async function POST(request: Request) {
     contact_number?: string;
     student_count?: number;
     student_names?: string[];
+    initial_statuses?: InitialQueryStatus[];
     initial_status?: InitialQueryStatus;
     cancellation_reason?: CancellationReason | null;
     cancellation_custom_reason?: string | null;
@@ -76,16 +78,28 @@ export async function POST(request: Request) {
     );
   }
 
-  const initialStatus: InitialQueryStatus = body?.initial_status ?? "not_applied";
-  if (!VALID_INITIAL_STATUSES.has(initialStatus)) {
-    return NextResponse.json(
-      { error: "Invalid initial_status value" },
-      { status: 400 }
-    );
+  const rawStatuses: InitialQueryStatus[] = Array.isArray(body?.initial_statuses)
+    ? body.initial_statuses
+    : body?.initial_status
+    ? [body.initial_status]
+    : ["not_applied"];
+
+  for (const s of rawStatuses) {
+    if (!VALID_INITIAL_STATUSES.has(s)) {
+      return NextResponse.json(
+        { error: `Invalid initial status value: ${s}` },
+        { status: 400 }
+      );
+    }
+  }
+
+  const conflictError = validateInitialStatuses(rawStatuses);
+  if (conflictError) {
+    return NextResponse.json({ error: conflictError }, { status: 400 });
   }
 
   const statusFields = resolveInitialStatusFields({
-    initialStatus,
+    initialStatuses: rawStatuses,
     cancellationReason: body?.cancellation_reason ?? null,
     cancellationCustomReason: body?.cancellation_custom_reason ?? null,
   });

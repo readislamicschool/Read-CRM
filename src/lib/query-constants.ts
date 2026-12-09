@@ -138,8 +138,8 @@ export const INITIAL_STATUS_OPTIONS: Array<{
   value: InitialQueryStatus;
   label: string;
 }> = [
-  { value: "not_applied", label: "Not Applied" },
   { value: "applied", label: "Applied" },
+  { value: "not_applied", label: "Not Applied" },
   { value: "communication_in_progress", label: "Communication in Progress" },
   { value: "assessment_pending", label: "Assessment Scheduled/Pending" },
   { value: "requested_demo", label: "Requested Demo" },
@@ -148,8 +148,44 @@ export const INITIAL_STATUS_OPTIONS: Array<{
   { value: "cancelled", label: "Cancelled" },
 ];
 
+const MUTUALLY_EXCLUSIVE_GROUPS: InitialQueryStatus[][] = [
+  ["applied", "not_applied"],
+  ["enrolled", "not_enrolled", "cancelled"],
+];
+
+export function getConflictingInitialStatuses(
+  selected: InitialQueryStatus[],
+  candidate: InitialQueryStatus
+): InitialQueryStatus[] {
+  const conflicts: InitialQueryStatus[] = [];
+  for (const group of MUTUALLY_EXCLUSIVE_GROUPS) {
+    if (group.includes(candidate)) {
+      for (const peer of group) {
+        if (peer !== candidate && selected.includes(peer)) {
+          conflicts.push(peer);
+        }
+      }
+    }
+  }
+  return conflicts;
+}
+
+export function validateInitialStatuses(
+  statuses: InitialQueryStatus[]
+): string | null {
+  for (const group of MUTUALLY_EXCLUSIVE_GROUPS) {
+    const activeInGroup = group.filter((s) => statuses.includes(s));
+    if (activeInGroup.length > 1) {
+      return `Mutually exclusive statuses cannot be combined: ${activeInGroup.join(
+        ", "
+      )}`;
+    }
+  }
+  return null;
+}
+
 export function resolveInitialStatusFields(params: {
-  initialStatus?: InitialQueryStatus;
+  initialStatuses?: InitialQueryStatus[];
   cancellationReason?: CancellationReason | null;
   cancellationCustomReason?: string | null;
   nowIso?: string;
@@ -164,30 +200,33 @@ export function resolveInitialStatusFields(params: {
   cancellation_custom_reason: string | null;
   cancelled_at: string | null;
 } {
-  const status = params.initialStatus ?? "not_applied";
+  const statuses = params.initialStatuses ?? [];
   const now = params.nowIso ?? new Date().toISOString();
 
   return {
-    application_status: status === "applied" ? "applied" : "not_applied",
-    communication_status:
-      status === "communication_in_progress" ? "in_progress" : "pending",
-    assessment_status: status === "assessment_pending" ? "pending" : "none",
-    demo_status: status === "requested_demo" ? "requested" : "none",
-    demo_requested_at: status === "requested_demo" ? now : null,
-    final_outcome:
-      status === "enrolled"
-        ? "enrolled"
-        : status === "not_enrolled"
-        ? "not_enrolled"
-        : status === "cancelled"
-        ? "cancelled"
-        : "pending",
-    cancellation_reason:
-      status === "cancelled" ? params.cancellationReason ?? null : null,
+    application_status: statuses.includes("applied") ? "applied" : "not_applied",
+    communication_status: statuses.includes("communication_in_progress")
+      ? "in_progress"
+      : "pending",
+    assessment_status: statuses.includes("assessment_pending")
+      ? "pending"
+      : "none",
+    demo_status: statuses.includes("requested_demo") ? "requested" : "none",
+    demo_requested_at: statuses.includes("requested_demo") ? now : null,
+    final_outcome: statuses.includes("enrolled")
+      ? "enrolled"
+      : statuses.includes("not_enrolled")
+      ? "not_enrolled"
+      : statuses.includes("cancelled")
+      ? "cancelled"
+      : "pending",
+    cancellation_reason: statuses.includes("cancelled")
+      ? params.cancellationReason ?? null
+      : null,
     cancellation_custom_reason:
-      status === "cancelled" && params.cancellationReason === "other"
+      statuses.includes("cancelled") && params.cancellationReason === "other"
         ? params.cancellationCustomReason?.trim() || null
         : null,
-    cancelled_at: status === "cancelled" ? now : null,
+    cancelled_at: statuses.includes("cancelled") ? now : null,
   };
 }
