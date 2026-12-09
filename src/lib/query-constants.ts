@@ -30,7 +30,7 @@ export const COMMUNICATION_META: Record<
     badgeClass: "bg-slate-100 text-slate-600 ring-1 ring-inset ring-slate-500/20",
   },
   in_progress: {
-    label: "Comm. in Progress",
+    label: "Communication In Progress",
     badgeClass: "bg-sky-50 text-sky-700 ring-1 ring-inset ring-sky-600/20",
   },
   completed: {

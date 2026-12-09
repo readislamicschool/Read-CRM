@@ -118,6 +118,12 @@ export function QueriesWorkspace({
       if (quickFilter === "applied" && s.application_status !== "applied") return false;
       if (quickFilter === "not_applied" && s.application_status !== "not_applied")
         return false;
+      if (
+        quickFilter === "comm_in_progress" &&
+        s.communication_status !== "in_progress"
+      ) {
+        return false;
+      }
       if (quickFilter === "enrolled" && s.final_outcome !== "enrolled") return false;
       if (quickFilter === "cancelled" && s.final_outcome !== "cancelled") return false;
       if (
@@ -442,6 +448,7 @@ export function QueriesWorkspace({
               { key: "all", label: `All (${students.length})` },
               { key: "applied", label: "Applied" },
               { key: "not_applied", label: "Not Applied" },
+              { key: "comm_in_progress", label: "Communication In Progress" },
               { key: "assess_pending", label: "Assessment" },
               { key: "demo_active", label: "Demo" },
               { key: "enrolled", label: "Enrolled" },

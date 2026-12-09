@@ -26,7 +26,6 @@ import { hasPermission } from "@/lib/rbac";
 import {
   APPLICATION_META,
   ASSESSMENT_META,
-  CANCELLATION_REASON_LABELS,
   CANCELLATION_REASONS,
   COMMUNICATION_META,
   DEMO_META,
@@ -62,7 +61,10 @@ export function StudentCard({
   defaultTab = null,
   onUpdateStudent,
 }: StudentCardProps) {
-  const [activeTab, setActiveTab] = useState<SectionTab>(defaultTab);
+  const [isExpanded, setIsExpanded] = useState(false);
+  const [activeTab, setActiveTab] = useState<Exclude<SectionTab, null>>(
+    defaultTab ?? "comm"
+  );
   const [saving, setSaving] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
 
@@ -126,7 +128,7 @@ export function StudentCard({
 
   function toggleTab(tab: Exclude<SectionTab, null>) {
     setLocalError(null);
-    setActiveTab((prev) => (prev === tab ? null : tab));
+    setActiveTab(tab);
   }
 
   async function handleAddNote(event: FormEvent) {
@@ -241,7 +243,7 @@ export function StudentCard({
             )}
           </div>
 
-          <div className="mt-1 flex flex-wrap items-center gap-3 text-sm">
+          <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">
             <a
               href={`tel:${student.contact_number}`}
               className="inline-flex min-h-[36px] items-center gap-1.5 font-semibold text-emerald-700 hover:underline"
@@ -252,6 +254,20 @@ export function StudentCard({
             <span className="text-xs text-slate-400">
               {new Date(student.created_at).toLocaleDateString()}
             </span>
+            {student.communication_status === "in_progress" && (
+              <span
+                className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${commMeta.badgeClass}`}
+              >
+                {commMeta.label}
+              </span>
+            )}
+            {student.final_outcome !== "pending" && (
+              <span
+                className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${outcomeMeta.badgeClass}`}
+              >
+                {outcomeMeta.label}
+              </span>
+            )}
           </div>
         </div>
 
@@ -278,101 +294,27 @@ export function StudentCard({
         </button>
       </div>
 
-      {/* Tap-to-Open Pipeline Status Pills */}
-      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <button
-          type="button"
-          onClick={() => toggleTab("comm")}
-          className={`flex min-h-[44px] items-center justify-between gap-1 rounded-xl px-3 py-2 text-left text-xs font-semibold transition active:scale-[0.98] ${
-            activeTab === "comm"
-              ? "ring-2 ring-sky-500 " + commMeta.badgeClass
-              : commMeta.badgeClass
+      {/* Single Compact Tap-to-Expand Trigger */}
+      <button
+        type="button"
+        onClick={() => {
+          setLocalError(null);
+          setIsExpanded((prev) => !prev);
+        }}
+        aria-expanded={isExpanded}
+        className={`mt-3 flex min-h-[48px] w-full items-center justify-between rounded-xl border px-4 py-2.5 text-sm font-semibold transition active:scale-[0.99] ${
+          isExpanded
+            ? "border-emerald-600 bg-emerald-50 text-emerald-900"
+            : "border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100"
+        }`}
+      >
+        <span>{isExpanded ? "Hide Status Options" : "Update Status"}</span>
+        <ChevronDown
+          className={`h-4 w-4 shrink-0 transition-transform ${
+            isExpanded ? "rotate-180 text-emerald-700" : "text-slate-500"
           }`}
-        >
-          <span className="truncate">{commMeta.label}</span>
-          <ChevronDown
-            className={`h-3.5 w-3.5 shrink-0 transition-transform ${
-              activeTab === "comm" ? "rotate-180" : ""
-            }`}
-          />
-        </button>
-
-        <button
-          type="button"
-          onClick={() => toggleTab("assess")}
-          className={`flex min-h-[44px] items-center justify-between gap-1 rounded-xl px-3 py-2 text-left text-xs font-semibold transition active:scale-[0.98] ${
-            activeTab === "assess"
-              ? "ring-2 ring-indigo-500 " + assessMeta.badgeClass
-              : assessMeta.badgeClass
-          }`}
-        >
-          <span className="truncate">{assessMeta.label}</span>
-          <ChevronDown
-            className={`h-3.5 w-3.5 shrink-0 transition-transform ${
-              activeTab === "assess" ? "rotate-180" : ""
-            }`}
-          />
-        </button>
-
-        <button
-          type="button"
-          onClick={() => toggleTab("demo")}
-          className={`flex min-h-[44px] items-center justify-between gap-1 rounded-xl px-3 py-2 text-left text-xs font-semibold transition active:scale-[0.98] ${
-            activeTab === "demo"
-              ? "ring-2 ring-violet-500 " + demoMeta.badgeClass
-              : demoMeta.badgeClass
-          }`}
-        >
-          <span className="truncate">{demoMeta.label}</span>
-          <ChevronDown
-            className={`h-3.5 w-3.5 shrink-0 transition-transform ${
-              activeTab === "demo" ? "rotate-180" : ""
-            }`}
-          />
-        </button>
-
-        <button
-          type="button"
-          onClick={() => toggleTab("outcome")}
-          className={`flex min-h-[44px] items-center justify-between gap-1 rounded-xl px-3 py-2 text-left text-xs font-semibold transition active:scale-[0.98] ${
-            activeTab === "outcome"
-              ? "ring-2 ring-emerald-500 " + outcomeMeta.badgeClass
-              : outcomeMeta.badgeClass
-          }`}
-        >
-          <span className="truncate">{outcomeMeta.label}</span>
-          <ChevronDown
-            className={`h-3.5 w-3.5 shrink-0 transition-transform ${
-              activeTab === "outcome" ? "rotate-180" : ""
-            }`}
-          />
-        </button>
-      </div>
-
-      {/* Inline Quick Summary Lines when collapsed */}
-      {activeTab === null && (
-        <div className="mt-2.5 space-y-1 text-xs text-slate-600">
-          {student.assessment_enrolled_level && (
-            <p className="font-medium text-indigo-700">
-              Assessed Level: {student.assessment_enrolled_level}
-            </p>
-          )}
-          {student.demo_status === "scheduled" && student.demo_scheduled_at && (
-            <p className="font-medium text-violet-700">
-              Demo: {student.demo_teacher_name || "Teacher"} ·{" "}
-              {new Date(student.demo_scheduled_at).toLocaleString()}
-            </p>
-          )}
-          {student.final_outcome === "cancelled" && student.cancellation_reason && (
-            <p className="font-medium text-rose-700">
-              Cancelled:{" "}
-              {student.cancellation_reason === "other"
-                ? student.cancellation_custom_reason
-                : CANCELLATION_REASON_LABELS[student.cancellation_reason]}
-            </p>
-          )}
-        </div>
-      )}
+        />
+      </button>
 
       {localError && (
         <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
@@ -380,41 +322,94 @@ export function StudentCard({
         </div>
       )}
 
-      {/* Expandable Section 1: Communication in Progress + Quick Notes */}
-      {activeTab === "comm" && (
-        <div className="mt-3 space-y-3 rounded-xl border border-sky-100 bg-sky-50/40 p-3.5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wide text-slate-600">
-              Communication Status
-            </span>
-            {!canEditComm && (
-              <span className="text-[11px] text-slate-400">Read-only</span>
-            )}
+      {/* Expanded Status Tabs & Sub-forms */}
+      {isExpanded && (
+        <div className="mt-3 space-y-3 border-t border-slate-100 pt-3">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <button
+              type="button"
+              onClick={() => toggleTab("comm")}
+              className={`flex min-h-[48px] items-center justify-center rounded-xl px-3 py-2 text-center text-xs font-semibold transition active:scale-[0.98] ${
+                activeTab === "comm"
+                  ? "ring-2 ring-sky-500 " + commMeta.badgeClass
+                  : commMeta.badgeClass
+              }`}
+            >
+              <span className="truncate">{commMeta.label}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => toggleTab("assess")}
+              className={`flex min-h-[48px] items-center justify-center rounded-xl px-3 py-2 text-center text-xs font-semibold transition active:scale-[0.98] ${
+                activeTab === "assess"
+                  ? "ring-2 ring-indigo-500 " + assessMeta.badgeClass
+                  : assessMeta.badgeClass
+              }`}
+            >
+              <span className="truncate">{assessMeta.label}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => toggleTab("demo")}
+              className={`flex min-h-[48px] items-center justify-center rounded-xl px-3 py-2 text-center text-xs font-semibold transition active:scale-[0.98] ${
+                activeTab === "demo"
+                  ? "ring-2 ring-violet-500 " + demoMeta.badgeClass
+                  : demoMeta.badgeClass
+              }`}
+            >
+              <span className="truncate">{demoMeta.label}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => toggleTab("outcome")}
+              className={`flex min-h-[48px] items-center justify-center rounded-xl px-3 py-2 text-center text-xs font-semibold transition active:scale-[0.98] ${
+                activeTab === "outcome"
+                  ? "ring-2 ring-emerald-500 " + outcomeMeta.badgeClass
+                  : outcomeMeta.badgeClass
+              }`}
+            >
+              <span className="truncate">{outcomeMeta.label}</span>
+            </button>
           </div>
 
-          <div className="grid grid-cols-3 gap-2">
-            {(
-              [
-                { value: "pending", label: "Pending" },
-                { value: "in_progress", label: "In Progress" },
-                { value: "completed", label: "Done" },
-              ] as Array<{ value: CommunicationStatus; label: string }>
-            ).map((opt) => (
-              <button
-                key={opt.value}
-                type="button"
-                disabled={!canEditComm || saving}
-                onClick={() => runUpdate({ communication_status: opt.value })}
-                className={`min-h-[48px] rounded-xl border px-2 py-2 text-xs font-semibold transition ${
-                  student.communication_status === opt.value
-                    ? "border-sky-600 bg-sky-600 text-white"
-                    : "border-slate-300 bg-white text-slate-700"
-                } disabled:opacity-60`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
+          {/* Sub-form 1: Communication In Progress + Quick Notes */}
+          {activeTab === "comm" && (
+            <div className="space-y-3 rounded-xl border border-sky-100 bg-sky-50/40 p-3.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold uppercase tracking-wide text-slate-600">
+                  Communication Status
+                </span>
+                {!canEditComm && (
+                  <span className="text-[11px] text-slate-400">Read-only</span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                {(
+                  [
+                    { value: "pending", label: "Not Contacted" },
+                    { value: "in_progress", label: "Communication In Progress" },
+                    { value: "completed", label: "Completed" },
+                  ] as Array<{ value: CommunicationStatus; label: string }>
+                ).map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    disabled={!canEditComm || saving}
+                    onClick={() => runUpdate({ communication_status: opt.value })}
+                    className={`min-h-[48px] rounded-xl border px-2 py-2 text-xs font-semibold transition ${
+                      student.communication_status === opt.value
+                        ? "border-sky-600 bg-sky-600 text-white"
+                        : "border-slate-300 bg-white text-slate-700"
+                    } disabled:opacity-60`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
 
           {canEditComm && (
             <form onSubmit={handleAddNote} className="flex gap-2">
@@ -849,6 +844,8 @@ export function StudentCard({
               )}
             </form>
           )}
+        </div>
+      )}
         </div>
       )}
     </article>
