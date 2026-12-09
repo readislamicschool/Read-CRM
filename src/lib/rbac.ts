@@ -13,6 +13,7 @@ export type Permission =
   | "students:cancel"
   | "users:read"
   | "users:manage_roles"
+  | "reports:read"
   | "audit:read";
 
 export interface RoleMetadata {
@@ -65,7 +66,7 @@ export const ALL_ROLES: AppRole[] = [
   "viewer",
 ];
 
-const VIEWER_PERMISSIONS: Permission[] = ["queries:read", "users:read"];
+const VIEWER_PERMISSIONS: Permission[] = ["queries:read", "users:read", "reports:read"];
 
 const DEMO_COORDINATOR_PERMISSIONS: Permission[] = [
   ...VIEWER_PERMISSIONS,

@@ -4,6 +4,7 @@ import {
   CalendarCheck2,
   ClipboardCheck,
   FileCheck2,
+  FileDown,
   ListChecks,
   ShieldCheck,
   Sparkles,
@@ -136,7 +137,7 @@ export default async function DashboardPage() {
       </div>
 
       {/* Quick Jump Action Cards */}
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Link
           href="/queries"
           className="flex min-h-[60px] items-center justify-between rounded-2xl border border-emerald-200 bg-emerald-600 p-4 text-white shadow-sm hover:bg-emerald-500"
@@ -168,6 +169,20 @@ export default async function DashboardPage() {
             <p className="text-xs text-slate-500">Schedule &amp; post-demo feedback</p>
           </div>
           <ArrowRight className="h-5 w-5 text-violet-600" />
+        </Link>
+
+        <Link
+          href="/reports"
+          className="flex min-h-[60px] items-center justify-between rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 shadow-2xs hover:bg-slate-50"
+        >
+          <div>
+            <p className="text-sm font-bold flex items-center gap-1.5">
+              <FileDown className="h-4 w-4 text-emerald-600" />
+              Reports &amp; Export
+            </p>
+            <p className="text-xs text-slate-500">Filter statuses &amp; download PDF</p>
+          </div>
+          <ArrowRight className="h-5 w-5 text-emerald-600" />
         </Link>
       </div>
 

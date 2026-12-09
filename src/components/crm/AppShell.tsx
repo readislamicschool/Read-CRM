@@ -7,6 +7,7 @@ import { useState, type ReactNode } from "react";
 import {
   CalendarCheck2,
   ClipboardCheck,
+  FileDown,
   LayoutDashboard,
   ListChecks,
   LogOut,
@@ -60,6 +61,13 @@ const NAV_ITEMS: NavItem[] = [
     href: "/dashboard",
     icon: LayoutDashboard,
     primaryMobile: true,
+  },
+  {
+    label: "Reports & Export",
+    shortLabel: "Reports",
+    href: "/reports",
+    icon: FileDown,
+    anyPermission: ["reports:read"],
   },
   {
     label: "Users & Roles",

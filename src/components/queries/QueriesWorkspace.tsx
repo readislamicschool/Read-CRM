@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import {
   AlertCircle,
   CheckCircle2,
+  FileDown,
   Plus,
   Search,
   X,
@@ -399,16 +401,27 @@ export function QueriesWorkspace({
           </p>
         </div>
 
-        {canCreateQuery && (
-          <button
-            type="button"
-            onClick={() => setNewQueryOpen(true)}
-            className="hidden min-h-[48px] items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-500 lg:inline-flex"
+        <div className="flex items-center gap-2">
+          <Link
+            href="/reports"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50 sm:text-sm"
           >
-            <Plus className="h-4 w-4" />
-            New Query
-          </button>
-        )}
+            <FileDown className="h-4 w-4 text-emerald-600" />
+            <span className="hidden sm:inline">Reports &amp; Export</span>
+            <span className="sm:hidden">Reports</span>
+          </Link>
+
+          {canCreateQuery && (
+            <button
+              type="button"
+              onClick={() => setNewQueryOpen(true)}
+              className="hidden min-h-[48px] items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-500 lg:inline-flex"
+            >
+              <Plus className="h-4 w-4" />
+              New Query
+            </button>
+          )}
+        </div>
       </div>
 
       {banner && (
