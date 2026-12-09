@@ -1,5 +1,15 @@
 import { NextResponse } from "next/server";
 import { authorizeApiRequest } from "@/lib/auth";
+import {
+  INITIAL_STATUS_OPTIONS,
+  resolveInitialStatusFields,
+  type InitialQueryStatus,
+} from "@/lib/query-constants";
+import type { CancellationReason } from "@/types/database";
+
+const VALID_INITIAL_STATUSES = new Set<InitialQueryStatus>(
+  INITIAL_STATUS_OPTIONS.map((opt) => opt.value)
+);
 
 export async function GET() {
   const auth = await authorizeApiRequest({ permission: "queries:read" });
@@ -45,6 +55,9 @@ export async function POST(request: Request) {
     contact_number?: string;
     student_count?: number;
     student_names?: string[];
+    initial_status?: InitialQueryStatus;
+    cancellation_reason?: CancellationReason | null;
+    cancellation_custom_reason?: string | null;
   } | null;
 
   const contactNumber = body?.contact_number?.trim() ?? "";
@@ -62,6 +75,20 @@ export async function POST(request: Request) {
       { status: 400 }
     );
   }
+
+  const initialStatus: InitialQueryStatus = body?.initial_status ?? "not_applied";
+  if (!VALID_INITIAL_STATUSES.has(initialStatus)) {
+    return NextResponse.json(
+      { error: "Invalid initial_status value" },
+      { status: 400 }
+    );
+  }
+
+  const statusFields = resolveInitialStatusFields({
+    initialStatus,
+    cancellationReason: body?.cancellation_reason ?? null,
+    cancellationCustomReason: body?.cancellation_custom_reason ?? null,
+  });
 
   const { data: queryRow, error: queryError } = await auth.supabase
     .from("queries")
@@ -88,6 +115,7 @@ export async function POST(request: Request) {
       contact_number: contactNumber,
       student_index: idx + 1,
       student_name: raw && raw.length > 0 ? raw : "NA",
+      ...statusFields,
     };
   });
 

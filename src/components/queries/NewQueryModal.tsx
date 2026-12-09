@@ -1,7 +1,13 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Phone, Plus, Send, Users, X } from "lucide-react";
+import { ListChecks, Phone, Plus, Send, Users, X } from "lucide-react";
+import type { CancellationReason } from "@/types/database";
+import {
+  CANCELLATION_REASONS,
+  INITIAL_STATUS_OPTIONS,
+  type InitialQueryStatus,
+} from "@/lib/query-constants";
 
 interface NewQueryModalProps {
   open: boolean;
@@ -10,6 +16,9 @@ interface NewQueryModalProps {
     contact_number: string;
     student_count: number;
     student_names: string[];
+    initial_status: InitialQueryStatus;
+    cancellation_reason?: CancellationReason | null;
+    cancellation_custom_reason?: string | null;
   }) => Promise<void>;
   submitting: boolean;
 }
@@ -23,6 +32,12 @@ export function NewQueryModal({
   const [contactNumber, setContactNumber] = useState("");
   const [studentCount, setStudentCount] = useState(1);
   const [studentNames, setStudentNames] = useState<string[]>([""]);
+  const [initialStatus, setInitialStatus] =
+    useState<InitialQueryStatus>("not_applied");
+  const [cancellationReason, setCancellationReason] = useState<
+    CancellationReason | ""
+  >("");
+  const [cancellationCustomReason, setCancellationCustomReason] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   if (!open) return null;
@@ -50,16 +65,37 @@ export function NewQueryModal({
       return;
     }
 
+    if (
+      initialStatus === "cancelled" &&
+      cancellationReason === "other" &&
+      !cancellationCustomReason.trim()
+    ) {
+      setError("Please enter the custom cancellation reason.");
+      return;
+    }
+
     setError(null);
     await onCreate({
       contact_number: cleanedPhone,
       student_count: studentCount,
       student_names: studentNames.slice(0, studentCount),
+      initial_status: initialStatus,
+      ...(initialStatus === "cancelled" &&
+        cancellationReason && {
+          cancellation_reason: cancellationReason,
+          cancellation_custom_reason:
+            cancellationReason === "other"
+              ? cancellationCustomReason.trim()
+              : null,
+        }),
     });
 
     setContactNumber("");
     setStudentCount(1);
     setStudentNames([""]);
+    setInitialStatus("not_applied");
+    setCancellationReason("");
+    setCancellationCustomReason("");
   }
 
   return (
@@ -147,7 +183,8 @@ export function NewQueryModal({
           {/* Dynamic Student Name Inputs */}
           <div className="space-y-2.5 rounded-2xl bg-slate-50 p-3.5">
             <p className="text-xs font-medium text-slate-500">
-              Student Names (Optional — blank saves automatically as <strong>NA</strong>)
+              Student Names (Optional — blank saves automatically as{" "}
+              <strong>NA</strong>)
             </p>
             {Array.from({ length: studentCount }, (_, idx) => (
               <div key={idx}>
@@ -168,6 +205,84 @@ export function NewQueryModal({
               </div>
             ))}
           </div>
+
+          {/* Initial Status Dropdown Selector */}
+          <div>
+            <label
+              htmlFor="new-query-initial-status"
+              className="block text-xs font-semibold uppercase tracking-wide text-slate-600"
+            >
+              Initial Status
+            </label>
+            <div className="relative mt-1.5">
+              <ListChecks className="pointer-events-none absolute top-3.5 left-3.5 h-5 w-5 text-slate-400" />
+              <select
+                id="new-query-initial-status"
+                value={initialStatus}
+                onChange={(e) =>
+                  setInitialStatus(e.target.value as InitialQueryStatus)
+                }
+                className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white py-2.5 pr-4 pl-11 text-base font-semibold text-slate-900 focus:border-emerald-600 focus:outline-none"
+              >
+                {INITIAL_STATUS_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Optional Cancellation Reason when Cancelled is selected */}
+          {initialStatus === "cancelled" && (
+            <div className="space-y-2.5 rounded-2xl border border-rose-200 bg-rose-50/50 p-3.5">
+              <div>
+                <label
+                  htmlFor="new-query-cancel-reason"
+                  className="block text-xs font-semibold text-slate-700"
+                >
+                  Reason of Cancellation (Optional)
+                </label>
+                <select
+                  id="new-query-cancel-reason"
+                  value={cancellationReason}
+                  onChange={(e) =>
+                    setCancellationReason(
+                      e.target.value as CancellationReason | ""
+                    )
+                  }
+                  className="mt-1 min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-base text-slate-900 focus:border-rose-500 focus:outline-none sm:text-sm"
+                >
+                  <option value="">Select reason (optional)...</option>
+                  {CANCELLATION_REASONS.map((r) => (
+                    <option key={r.value} value={r.value}>
+                      {r.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {cancellationReason === "other" && (
+                <div>
+                  <label
+                    htmlFor="new-query-cancel-custom"
+                    className="block text-xs font-semibold text-slate-700"
+                  >
+                    Custom Cancellation Reason *
+                  </label>
+                  <input
+                    id="new-query-cancel-custom"
+                    type="text"
+                    required
+                    value={cancellationCustomReason}
+                    onChange={(e) => setCancellationCustomReason(e.target.value)}
+                    placeholder="Enter specific reason..."
+                    className="mt-1 min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-base text-slate-900 focus:border-rose-500 focus:outline-none sm:text-sm"
+                  />
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="mt-5 flex flex-col-reverse gap-2.5 sm:flex-row">

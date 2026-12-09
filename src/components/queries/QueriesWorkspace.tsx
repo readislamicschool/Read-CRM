@@ -8,8 +8,17 @@ import {
   Search,
   X,
 } from "lucide-react";
-import type { AppRole, QueryRecord, StudentRecord } from "@/types/database";
+import type {
+  AppRole,
+  CancellationReason,
+  QueryRecord,
+  StudentRecord,
+} from "@/types/database";
 import { hasPermission } from "@/lib/rbac";
+import {
+  resolveInitialStatusFields,
+  type InitialQueryStatus,
+} from "@/lib/query-constants";
 import { createClient } from "@/lib/supabase/client";
 import { NewQueryModal } from "./NewQueryModal";
 import { StudentCard } from "./StudentCard";
@@ -153,6 +162,9 @@ export function QueriesWorkspace({
     contact_number: string;
     student_count: number;
     student_names: string[];
+    initial_status: InitialQueryStatus;
+    cancellation_reason?: CancellationReason | null;
+    cancellation_custom_reason?: string | null;
   }) {
     setBanner(null);
     setSubmitting(true);
@@ -161,6 +173,12 @@ export function QueriesWorkspace({
       if (!supabaseConfigured) {
         const now = new Date().toISOString();
         const queryId = `qry-preview-${Date.now()}`;
+        const statusFields = resolveInitialStatusFields({
+          initialStatus: payload.initial_status,
+          cancellationReason: payload.cancellation_reason,
+          cancellationCustomReason: payload.cancellation_custom_reason,
+          nowIso: now,
+        });
         const newQuery: QueryRecord = {
           id: queryId,
           contact_number: payload.contact_number,
@@ -179,25 +197,17 @@ export function QueriesWorkspace({
               contact_number: payload.contact_number,
               student_index: idx + 1,
               student_name: raw && raw.length > 0 ? raw : "NA",
-              application_status: "not_applied",
-              communication_status: "pending",
+              ...statusFields,
               communication_notes: [],
-              assessment_status: "none",
               assessment_teacher_name: null,
               assessment_scheduled_at: null,
               assessment_enrolled_level: null,
               assessment_feedback: null,
               assessment_submitted_at: null,
-              demo_status: "none",
-              demo_requested_at: null,
               demo_teacher_name: null,
               demo_scheduled_at: null,
               demo_finished_at: null,
               post_demo_feedback: null,
-              final_outcome: "pending",
-              cancellation_reason: null,
-              cancellation_custom_reason: null,
-              cancelled_at: null,
               created_at: now,
               updated_at: now,
             };

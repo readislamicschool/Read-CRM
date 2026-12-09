@@ -123,3 +123,71 @@ export const CANCELLATION_REASON_LABELS: Record<CancellationReason, string> =
     CancellationReason,
     string
   >;
+
+export type InitialQueryStatus =
+  | "not_applied"
+  | "applied"
+  | "communication_in_progress"
+  | "assessment_pending"
+  | "requested_demo"
+  | "enrolled"
+  | "not_enrolled"
+  | "cancelled";
+
+export const INITIAL_STATUS_OPTIONS: Array<{
+  value: InitialQueryStatus;
+  label: string;
+}> = [
+  { value: "not_applied", label: "Not Applied" },
+  { value: "applied", label: "Applied" },
+  { value: "communication_in_progress", label: "Communication in Progress" },
+  { value: "assessment_pending", label: "Assessment Scheduled/Pending" },
+  { value: "requested_demo", label: "Requested Demo" },
+  { value: "enrolled", label: "Enrolled" },
+  { value: "not_enrolled", label: "Not Enrolled" },
+  { value: "cancelled", label: "Cancelled" },
+];
+
+export function resolveInitialStatusFields(params: {
+  initialStatus?: InitialQueryStatus;
+  cancellationReason?: CancellationReason | null;
+  cancellationCustomReason?: string | null;
+  nowIso?: string;
+}): {
+  application_status: ApplicationStatus;
+  communication_status: CommunicationStatus;
+  assessment_status: AssessmentStatus;
+  demo_status: DemoStatus;
+  demo_requested_at: string | null;
+  final_outcome: FinalOutcome;
+  cancellation_reason: CancellationReason | null;
+  cancellation_custom_reason: string | null;
+  cancelled_at: string | null;
+} {
+  const status = params.initialStatus ?? "not_applied";
+  const now = params.nowIso ?? new Date().toISOString();
+
+  return {
+    application_status: status === "applied" ? "applied" : "not_applied",
+    communication_status:
+      status === "communication_in_progress" ? "in_progress" : "pending",
+    assessment_status: status === "assessment_pending" ? "pending" : "none",
+    demo_status: status === "requested_demo" ? "requested" : "none",
+    demo_requested_at: status === "requested_demo" ? now : null,
+    final_outcome:
+      status === "enrolled"
+        ? "enrolled"
+        : status === "not_enrolled"
+        ? "not_enrolled"
+        : status === "cancelled"
+        ? "cancelled"
+        : "pending",
+    cancellation_reason:
+      status === "cancelled" ? params.cancellationReason ?? null : null,
+    cancellation_custom_reason:
+      status === "cancelled" && params.cancellationReason === "other"
+        ? params.cancellationCustomReason?.trim() || null
+        : null,
+    cancelled_at: status === "cancelled" ? now : null,
+  };
+}
