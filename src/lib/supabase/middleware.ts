@@ -4,7 +4,14 @@ import type { AppRole, Database } from "@/types/database";
 import { canAccessRoute } from "@/lib/rbac";
 import { getSupabaseEnv } from "./env";
 
-const PUBLIC_PATHS = ["/", "/login", "/signup", "/auth/callback", "/unauthorized"];
+const PUBLIC_PATHS = [
+  "/",
+  "/login",
+  "/signup",
+  "/reset-password",
+  "/auth/callback",
+  "/unauthorized",
+];
 
 function isPublicPath(pathname: string): boolean {
   return PUBLIC_PATHS.some((path) =>

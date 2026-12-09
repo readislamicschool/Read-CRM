@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Plus, Shield, UserCheck } from "lucide-react";
+import { CheckCircle2, Eye, EyeOff, Plus, Shield, UserCheck, UserPlus } from "lucide-react";
 import type {
   AppRole,
   AuditLog,
@@ -31,11 +31,103 @@ export function AdminRoleManager({
   const [auditLogs] = useState<AuditLog[]>(initialAuditLogs);
   const [savingId, setSavingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+
+  // Create User (Admin) state
+  const [createName, setCreateName] = useState("");
+  const [createEmail, setCreateEmail] = useState("");
+  const [createPassword, setCreatePassword] = useState("");
+  const [showCreatePassword, setShowCreatePassword] = useState(false);
+  const [createRole, setCreateRole] = useState<AppRole>("enquiry_officer");
 
   const [newName, setNewName] = useState("");
   const [newEmail, setNewEmail] = useState("");
   const [newRole, setNewRole] = useState<AppRole>("enquiry_officer");
   const [emailEdits, setEmailEdits] = useState<Record<string, string>>({});
+
+  async function handleCreateUser(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError(null);
+    setSuccess(null);
+
+    if (createPassword.length < 8) {
+      setError("Password must be at least 8 characters long.");
+      return;
+    }
+
+    setSavingId("create-user");
+    try {
+      if (!supabaseConfigured) {
+        const now = new Date().toISOString();
+        const newId = `preview-user-${Date.now()}`;
+        const cleanEmail = createEmail.trim().toLowerCase();
+        const cleanName = createName.trim();
+        setUsers((prev) => [
+          ...prev,
+          {
+            id: newId,
+            email: cleanEmail,
+            full_name: cleanName,
+            avatar_url: null,
+            role: createRole,
+            is_active: true,
+            created_at: now,
+            updated_at: now,
+          },
+        ]);
+        setMappings((prev) => [
+          ...prev,
+          {
+            id: `ur-preview-${Date.now()}`,
+            email: cleanEmail,
+            full_name: cleanName,
+            role: createRole,
+            user_id: newId,
+            created_at: now,
+            updated_at: now,
+          },
+        ]);
+        setSuccess(
+          `Created account for ${cleanName} (${cleanEmail}) as ${ROLE_METADATA[createRole].label}.`
+        );
+      } else {
+        const res = await fetch("/api/admin/create-user", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            full_name: createName.trim(),
+            email: createEmail.trim(),
+            password: createPassword,
+            role: createRole,
+          }),
+        });
+        const payload = await res.json();
+        if (!res.ok) {
+          setError(payload.error || "Failed to create user account");
+          return;
+        }
+        setUsers((prev) => [...prev, payload.user]);
+        if (payload.mapping) {
+          setMappings((prev) => {
+            const exists = prev.some((m) => m.id === payload.mapping.id);
+            return exists
+              ? prev.map((m) => (m.id === payload.mapping.id ? payload.mapping : m))
+              : [...prev, payload.mapping];
+          });
+        }
+        setSuccess(
+          `Created account for ${payload.user.full_name} (${payload.user.email}) as ${ROLE_METADATA[createRole].label}. They can sign in immediately.`
+        );
+      }
+
+      setCreateName("");
+      setCreateEmail("");
+      setCreatePassword("");
+      setCreateRole("enquiry_officer");
+    } finally {
+      setSavingId(null);
+    }
+  }
 
   async function updateUserAccess(
     targetUser: Profile,
@@ -175,6 +267,92 @@ export function AdminRoleManager({
           {error}
         </div>
       )}
+
+      {success && (
+        <div className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+          <span>{success}</span>
+        </div>
+      )}
+
+      {/* Admin: Create New User Account */}
+      <div className="rounded-2xl border border-emerald-200 bg-white p-4 shadow-2xs sm:p-5">
+        <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
+          <UserPlus className="h-5 w-5 text-emerald-600" />
+          <div>
+            <h2 className="text-base font-semibold text-slate-900">
+              Create Staff or Coordinator Account
+            </h2>
+            <p className="text-xs text-slate-500">
+              Directly provision an active login with email, temporary password, and assigned role.
+            </p>
+          </div>
+        </div>
+
+        <form
+          onSubmit={handleCreateUser}
+          className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5"
+        >
+          <input
+            type="text"
+            required
+            value={createName}
+            onChange={(e) => setCreateName(e.target.value)}
+            placeholder="Full Name *"
+            className="min-h-[48px] rounded-xl border border-slate-300 px-3 text-base sm:text-sm"
+          />
+          <input
+            type="email"
+            required
+            value={createEmail}
+            onChange={(e) => setCreateEmail(e.target.value)}
+            placeholder="Work Email *"
+            className="min-h-[48px] rounded-xl border border-slate-300 px-3 text-base sm:text-sm"
+          />
+          <div className="relative">
+            <input
+              type={showCreatePassword ? "text" : "password"}
+              required
+              minLength={8}
+              value={createPassword}
+              onChange={(e) => setCreatePassword(e.target.value)}
+              placeholder="Password (8+ chars) *"
+              className="min-h-[48px] w-full rounded-xl border border-slate-300 pr-10 pl-3 text-base sm:text-sm"
+            />
+            <button
+              type="button"
+              onClick={() => setShowCreatePassword((v) => !v)}
+              aria-label={showCreatePassword ? "Hide password" : "Show password"}
+              className="absolute top-1.5 right-1.5 flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100"
+            >
+              {showCreatePassword ? (
+                <EyeOff className="h-4 w-4" />
+              ) : (
+                <Eye className="h-4 w-4" />
+              )}
+            </button>
+          </div>
+          <select
+            value={createRole}
+            onChange={(e) => setCreateRole(e.target.value as AppRole)}
+            className="min-h-[48px] rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700"
+          >
+            {ALL_ROLES.map((r) => (
+              <option key={r} value={r}>
+                {ROLE_METADATA[r].label}
+              </option>
+            ))}
+          </select>
+          <button
+            type="submit"
+            disabled={savingId === "create-user"}
+            className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+          >
+            <UserPlus className="h-4 w-4" />
+            {savingId === "create-user" ? "Creating..." : "Create User"}
+          </button>
+        </form>
+      </div>
 
       {/* Pre-Mapped Staff & Coordinators (user_roles) */}
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-5">

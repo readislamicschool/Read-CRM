@@ -129,9 +129,10 @@ create trigger trg_user_roles_updated_at
   before update on public.user_roles
   for each row execute function public.set_updated_at();
 
--- Seed pre-mapped Enquiry Officer, Demo Coordinators, and Assessment Coordinators
+-- Seed pre-mapped Admin, Enquiry Officer, Demo Coordinators, and Assessment Coordinators
 insert into public.user_roles (email, full_name, role)
 values
+  ('info@readislamicschool.com', 'READ Admin', 'admin'),
   ('thasleenawafiyya@gmail.com', 'Thasleena', 'enquiry_officer'),
   (null, 'Abdul Fathah Hudawi', 'demo_coordinator'),
   (null, 'Ali Akbar Hudawi', 'demo_coordinator'),

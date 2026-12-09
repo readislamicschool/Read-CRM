@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { Lock, Mail, User } from "lucide-react";
@@ -57,11 +58,15 @@ export default function SignupPage() {
     <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12">
       <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
         <div className="mb-6 text-center">
-          <Link href="/" className="inline-flex items-center gap-2">
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-600 font-bold text-white">
-              R
-            </span>
-            <span className="text-lg font-semibold text-slate-900">Read CRM</span>
+          <Link href="/" className="inline-flex flex-col items-center gap-2">
+            <Image
+              src="/Logo.png"
+              alt="READ Online Islamic School"
+              width={150}
+              height={58}
+              priority
+              className="h-12 w-auto object-contain"
+            />
           </Link>
           <h1 className="mt-4 text-xl font-semibold text-slate-900">
             Staff &amp; Faculty Registration

@@ -9,8 +9,8 @@ import type {
 export const SAMPLE_PROFILES: Profile[] = [
   {
     id: "preview-admin-1",
-    email: "admin@readschool.org",
-    full_name: "School Admin",
+    email: "info@readislamicschool.com",
+    full_name: "READ Admin",
     avatar_url: null,
     role: "admin",
     is_active: true,
@@ -50,6 +50,15 @@ export const SAMPLE_PROFILES: Profile[] = [
 ];
 
 export const SAMPLE_USER_ROLES: UserRoleMapping[] = [
+  {
+    id: "ur-0",
+    email: "info@readislamicschool.com",
+    full_name: "READ Admin",
+    role: "admin",
+    user_id: "preview-admin-1",
+    created_at: "2026-12-01T08:00:00Z",
+    updated_at: "2026-12-01T08:00:00Z",
+  },
   {
     id: "ur-1",
     email: "thasleenawafiyya@gmail.com",
