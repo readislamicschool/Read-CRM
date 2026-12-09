@@ -29,6 +29,7 @@ import {
 } from "@/lib/query-constants";
 import { ROLE_METADATA } from "@/lib/rbac";
 import { useQueryData } from "./QueryDataProvider";
+import { WhatsAppButton } from "@/components/crm/WhatsAppButton";
 
 export type ReportStatusFilter =
   | "all"
@@ -975,6 +976,13 @@ export function ReportsManager() {
                       Logged: {formatShortDate(student.created_at)}
                     </p>
                   </div>
+
+                  <WhatsAppButton
+                    phoneNumber={student.contact_number}
+                    studentName={student.student_name}
+                    className="w-full"
+                    label="Chat on WhatsApp"
+                  />
                 </article>
               ))}
             </div>
@@ -999,13 +1007,18 @@ export function ReportsManager() {
                   <tbody className="divide-y divide-slate-100">
                     {filteredStudents.map((student) => (
                       <tr key={student.id} className="align-top hover:bg-slate-50/70">
-                        <td className="px-3.5 py-3">
+                        <td className="px-3.5 py-3 space-y-1.5">
                           <p className="font-semibold text-slate-900">
                             {student.student_name || "NA"}
                           </p>
-                          <p className="mt-0.5 font-medium text-emerald-700">
+                          <p className="font-medium text-emerald-700">
                             {student.contact_number}
                           </p>
+                          <WhatsAppButton
+                            phoneNumber={student.contact_number}
+                            studentName={student.student_name}
+                            compact
+                          />
                         </td>
                         <td className="px-3.5 py-3">
                           <span

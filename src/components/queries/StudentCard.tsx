@@ -33,6 +33,7 @@ import {
   DEMO_META,
   OUTCOME_META,
 } from "@/lib/query-constants";
+import { WhatsAppButton } from "@/components/crm/WhatsAppButton";
 
 type SectionTab = "comm" | "assess" | "demo" | "outcome" | null;
 
@@ -335,27 +336,34 @@ export function StudentCard({
         </button>
       </div>
 
-      {/* Single Compact Tap-to-Expand Trigger */}
-      <button
-        type="button"
-        onClick={() => {
-          setLocalError(null);
-          setIsExpanded((prev) => !prev);
-        }}
-        aria-expanded={isExpanded}
-        className={`mt-3 flex min-h-[48px] w-full items-center justify-between rounded-xl border px-4 py-2.5 text-sm font-semibold transition active:scale-[0.99] ${
-          isExpanded
-            ? "border-emerald-600 bg-emerald-50 text-emerald-900"
-            : "border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100"
-        }`}
-      >
-        <span>{isExpanded ? "Hide Status Options" : "Update Status"}</span>
-        <ChevronDown
-          className={`h-4 w-4 shrink-0 transition-transform ${
-            isExpanded ? "rotate-180 text-emerald-700" : "text-slate-500"
+      {/* Compact Card Action Row: Update Status + Direct WhatsApp Chat */}
+      <div className="mt-3 flex items-stretch gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            setLocalError(null);
+            setIsExpanded((prev) => !prev);
+          }}
+          aria-expanded={isExpanded}
+          className={`flex min-h-[48px] flex-1 items-center justify-between rounded-xl border px-4 py-2.5 text-sm font-semibold transition active:scale-[0.99] ${
+            isExpanded
+              ? "border-emerald-600 bg-emerald-50 text-emerald-900"
+              : "border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100"
           }`}
+        >
+          <span>{isExpanded ? "Hide Status Options" : "Update Status"}</span>
+          <ChevronDown
+            className={`h-4 w-4 shrink-0 transition-transform ${
+              isExpanded ? "rotate-180 text-emerald-700" : "text-slate-500"
+            }`}
+          />
+        </button>
+
+        <WhatsAppButton
+          phoneNumber={student.contact_number}
+          studentName={student.student_name}
         />
-      </button>
+      </div>
 
       {localError && (
         <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
