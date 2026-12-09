@@ -40,7 +40,7 @@ export default function LoginPage() {
         return;
       }
 
-      router.push("/dashboard");
+      router.push("/queries");
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to sign in");
@@ -70,7 +70,7 @@ export default function LoginPage() {
         {!isConfigured && (
           <div className="mb-5 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
             Supabase env vars are not set. You can{" "}
-            <Link href="/dashboard" className="font-semibold underline">
+            <Link href="/queries" className="font-semibold underline">
               open the CRM preview
             </Link>{" "}
             or configure <code className="font-mono">.env.local</code> to enable login.

@@ -44,7 +44,7 @@ export default function SignupPage() {
       }
 
       setSuccess(
-        "Account created! Check your email to confirm your address, then sign in. New accounts default to the 'sales_rep' role."
+        "Account created! Check your email to confirm your address, then sign in. Pre-mapped staff automatically receive their assigned role."
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to sign up");
@@ -64,10 +64,10 @@ export default function SignupPage() {
             <span className="text-lg font-semibold text-slate-900">Read CRM</span>
           </Link>
           <h1 className="mt-4 text-xl font-semibold text-slate-900">
-            Create your CRM account
+            Staff &amp; Faculty Registration
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            New users are provisioned with the <code className="font-mono">sales_rep</code> role
+            Use your registered name or email to receive your assigned portal role
           </p>
         </div>
 

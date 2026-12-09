@@ -1,13 +1,19 @@
 "use client";
 
-import { useState } from "react";
-import { Shield } from "lucide-react";
-import type { AppRole, AuditLog, Profile } from "@/types/database";
+import { useState, type FormEvent } from "react";
+import { Plus, Shield, UserCheck } from "lucide-react";
+import type {
+  AppRole,
+  AuditLog,
+  Profile,
+  UserRoleMapping,
+} from "@/types/database";
 import { ALL_ROLES, ROLE_METADATA } from "@/lib/rbac";
 import { RoleBadge } from "./RoleBadge";
 
 interface AdminRoleManagerProps {
   initialUsers: Profile[];
+  initialMappings: UserRoleMapping[];
   initialAuditLogs: AuditLog[];
   currentUserId: string;
   supabaseConfigured: boolean;
@@ -15,14 +21,21 @@ interface AdminRoleManagerProps {
 
 export function AdminRoleManager({
   initialUsers,
+  initialMappings,
   initialAuditLogs,
   currentUserId,
   supabaseConfigured,
 }: AdminRoleManagerProps) {
   const [users, setUsers] = useState<Profile[]>(initialUsers);
-  const [auditLogs, setAuditLogs] = useState<AuditLog[]>(initialAuditLogs);
+  const [mappings, setMappings] = useState<UserRoleMapping[]>(initialMappings);
+  const [auditLogs] = useState<AuditLog[]>(initialAuditLogs);
   const [savingId, setSavingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const [newName, setNewName] = useState("");
+  const [newEmail, setNewEmail] = useState("");
+  const [newRole, setNewRole] = useState<AppRole>("enquiry_officer");
+  const [emailEdits, setEmailEdits] = useState<Record<string, string>>({});
 
   async function updateUserAccess(
     targetUser: Profile,
@@ -36,18 +49,6 @@ export function AdminRoleManager({
         setUsers((prev) =>
           prev.map((u) => (u.id === targetUser.id ? { ...u, ...updates } : u))
         );
-        setAuditLogs((prev) => [
-          {
-            id: `aud-${Date.now()}`,
-            actor_id: currentUserId,
-            action: "profile.rbac_updated",
-            resource_type: "profile",
-            resource_id: targetUser.id,
-            metadata: updates,
-            created_at: new Date().toISOString(),
-          },
-          ...prev,
-        ]);
         return;
       }
 
@@ -74,33 +75,237 @@ export function AdminRoleManager({
     }
   }
 
+  async function handleSaveMapping(
+    mapping: UserRoleMapping,
+    updates: { email?: string | null; role?: AppRole }
+  ) {
+    setError(null);
+    setSavingId(mapping.id);
+
+    try {
+      if (!supabaseConfigured) {
+        setMappings((prev) =>
+          prev.map((m) => (m.id === mapping.id ? { ...m, ...updates } : m))
+        );
+        return;
+      }
+
+      const res = await fetch("/api/admin/users", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mappingId: mapping.id,
+          ...updates,
+        }),
+      });
+      const payload = await res.json();
+      if (!res.ok) {
+        setError(payload.error || "Failed to update role mapping");
+        return;
+      }
+      setMappings((prev) =>
+        prev.map((m) => (m.id === mapping.id ? payload.mapping : m))
+      );
+    } finally {
+      setSavingId(null);
+    }
+  }
+
+  async function handleAddMapping(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!newName.trim()) return;
+    setError(null);
+    setSavingId("new-mapping");
+
+    try {
+      if (!supabaseConfigured) {
+        setMappings((prev) => [
+          ...prev,
+          {
+            id: `ur-preview-${Date.now()}`,
+            full_name: newName.trim(),
+            email: newEmail.trim().toLowerCase() || null,
+            role: newRole,
+            user_id: null,
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          },
+        ]);
+      } else {
+        const res = await fetch("/api/admin/users", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            full_name: newName.trim(),
+            email: newEmail.trim() || null,
+            role: newRole,
+          }),
+        });
+        const payload = await res.json();
+        if (!res.ok) {
+          setError(payload.error || "Failed to add role mapping");
+          return;
+        }
+        setMappings((prev) => [...prev, payload.mapping]);
+      }
+
+      setNewName("");
+      setNewEmail("");
+    } finally {
+      setSavingId(null);
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div>
         <div className="flex items-center gap-2">
-          <Shield className="h-6 w-6 text-indigo-600" />
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Admin & Role-Based Access Control
+          <Shield className="h-6 w-6 text-emerald-600" />
+          <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+            Users &amp; Role-Based Access Control
           </h1>
         </div>
-        <p className="mt-1 text-sm text-slate-500">
-          Assign roles and manage account activation. Enforced at middleware, API, and PostgreSQL RLS layers.
+        <p className="mt-1 text-xs text-slate-500 sm:text-sm">
+          Pre-map coordinator emails/names and manage active staff roles. Permissions are enforced in the UI and PostgreSQL RLS.
         </p>
       </div>
 
       {error && (
-        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-700">
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
           {error}
         </div>
       )}
 
-      {/* User Role Cards (Mobile) & Table (Desktop) */}
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs">
-        <div className="border-b border-slate-200 px-4 py-3.5 sm:px-5 sm:py-4">
-          <h2 className="text-base font-semibold text-slate-900">Team Members</h2>
+      {/* Pre-Mapped Staff & Coordinators (user_roles) */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-5">
+        <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
+          <UserCheck className="h-5 w-5 text-emerald-600" />
+          <div>
+            <h2 className="text-base font-semibold text-slate-900">
+              Pre-Mapped Team Roles
+            </h2>
+            <p className="text-xs text-slate-500">
+              Matching users automatically receive their assigned role upon sign-up.
+            </p>
+          </div>
         </div>
 
-        {/* Mobile Stacked Cards */}
+        <div className="mt-4 space-y-3">
+          {mappings.map((m) => {
+            const draftEmail =
+              emailEdits[m.id] !== undefined ? emailEdits[m.id] : m.email ?? "";
+            const isSaving = savingId === m.id;
+            return (
+              <div
+                key={m.id}
+                className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-semibold text-slate-900">{m.full_name}</p>
+                    <RoleBadge role={m.role} />
+                    {m.user_id && (
+                      <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+                        Linked
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                    <input
+                      type="email"
+                      value={draftEmail}
+                      onChange={(e) =>
+                        setEmailEdits((prev) => ({
+                          ...prev,
+                          [m.id]: e.target.value,
+                        }))
+                      }
+                      placeholder="Attach Gmail / email address..."
+                      className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 text-base sm:max-w-xs sm:text-sm"
+                    />
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={() =>
+                        handleSaveMapping(m, { email: draftEmail || null })
+                      }
+                      className="min-h-[44px] rounded-xl bg-slate-800 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-700 disabled:opacity-50"
+                    >
+                      Save Email
+                    </button>
+                  </div>
+                </div>
+
+                <select
+                  aria-label={`Pre-mapped role for ${m.full_name}`}
+                  value={m.role}
+                  disabled={isSaving}
+                  onChange={(e) =>
+                    handleSaveMapping(m, { role: e.target.value as AppRole })
+                  }
+                  className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700"
+                >
+                  {ALL_ROLES.map((r) => (
+                    <option key={r} value={r}>
+                      {ROLE_METADATA[r].label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Add Pre-Mapped Staff Form */}
+        <form
+          onSubmit={handleAddMapping}
+          className="mt-4 grid gap-2.5 border-t border-slate-100 pt-4 sm:grid-cols-4"
+        >
+          <input
+            type="text"
+            required
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+            placeholder="Staff Full Name"
+            className="min-h-[44px] rounded-xl border border-slate-300 px-3 text-base sm:text-sm"
+          />
+          <input
+            type="email"
+            value={newEmail}
+            onChange={(e) => setNewEmail(e.target.value)}
+            placeholder="Email (optional)"
+            className="min-h-[44px] rounded-xl border border-slate-300 px-3 text-base sm:text-sm"
+          />
+          <select
+            value={newRole}
+            onChange={(e) => setNewRole(e.target.value as AppRole)}
+            className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 text-sm"
+          >
+            {ALL_ROLES.map((r) => (
+              <option key={r} value={r}>
+                {ROLE_METADATA[r].label}
+              </option>
+            ))}
+          </select>
+          <button
+            type="submit"
+            disabled={savingId === "new-mapping"}
+            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+          >
+            <Plus className="h-4 w-4" />
+            Add Mapping
+          </button>
+        </form>
+      </div>
+
+      {/* Active Signed-Up User Accounts */}
+      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs">
+        <div className="border-b border-slate-200 px-4 py-3.5 sm:px-5 sm:py-4">
+          <h2 className="text-base font-semibold text-slate-900">
+            Active User Accounts
+          </h2>
+        </div>
+
         <div className="divide-y divide-slate-100 md:hidden">
           {users.map((user) => {
             const isSelf = user.id === currentUserId;
@@ -113,7 +318,7 @@ export function AdminRoleManager({
                     <p className="truncate font-semibold text-slate-900">
                       {user.full_name || "Unnamed User"}{" "}
                       {isSelf && (
-                        <span className="ml-1 text-xs text-indigo-600">(You)</span>
+                        <span className="ml-1 text-xs text-emerald-600">(You)</span>
                       )}
                     </p>
                     <p className="truncate text-xs text-slate-500">{user.email}</p>
@@ -179,7 +384,7 @@ export function AdminRoleManager({
                       <p className="font-medium text-slate-900">
                         {user.full_name || "Unnamed User"}{" "}
                         {isSelf && (
-                          <span className="ml-1 text-xs text-indigo-600">(You)</span>
+                          <span className="ml-1 text-xs text-emerald-600">(You)</span>
                         )}
                       </p>
                       <p className="text-xs text-slate-500">{user.email}</p>
@@ -229,9 +434,9 @@ export function AdminRoleManager({
       </div>
 
       {/* Audit Log */}
-      <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs">
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
         <h2 className="text-base font-semibold text-slate-900">
-          Recent RBAC & Audit Logs
+          Recent Audit Logs
         </h2>
         {auditLogs.length === 0 ? (
           <p className="mt-3 text-sm text-slate-500">No audit events recorded yet.</p>
@@ -243,7 +448,7 @@ export function AdminRoleManager({
                 className="flex flex-wrap items-center justify-between gap-2 py-2.5"
               >
                 <div>
-                  <span className="font-mono text-xs font-medium text-indigo-700">
+                  <span className="font-mono text-xs font-medium text-emerald-700">
                     {log.action}
                   </span>
                   <span className="ml-2 text-xs text-slate-500">

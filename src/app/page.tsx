@@ -79,7 +79,7 @@ export default function HomePage() {
               Staff Sign In
             </Link>
             <Link
-              href="/leads"
+              href="/queries"
               className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-500"
             >
               Launch Dashboard
@@ -110,7 +110,7 @@ export default function HomePage() {
 
             <div className="flex flex-wrap items-center gap-3 pt-2">
               <Link
-                href="/leads"
+                href="/queries"
                 className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-500"
               >
                 Launch Dashboard

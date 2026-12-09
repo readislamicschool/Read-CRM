@@ -5,21 +5,18 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import {
-  Briefcase,
-  Building2,
-  CalendarClock,
+  CalendarCheck2,
   ClipboardCheck,
-  GraduationCap,
   LayoutDashboard,
+  ListChecks,
   LogOut,
   Menu,
   MoreHorizontal,
   Shield,
-  Users,
   X,
 } from "lucide-react";
 import type { AppRole } from "@/types/database";
-import { hasPermission, type Permission } from "@/lib/rbac";
+import { hasAnyPermission, type Permission } from "@/lib/rbac";
 import { createClient } from "@/lib/supabase/client";
 import { RoleBadge } from "./RoleBadge";
 
@@ -28,50 +25,47 @@ interface NavItem {
   shortLabel?: string;
   href: string;
   icon: typeof LayoutDashboard;
-  requiredPermission?: Permission;
+  anyPermission?: Permission[];
   primaryMobile?: boolean;
 }
 
 const NAV_ITEMS: NavItem[] = [
   {
-    label: "Dashboard",
-    shortLabel: "Home",
+    label: "All Queries",
+    shortLabel: "Queries",
+    href: "/queries",
+    icon: ListChecks,
+    anyPermission: ["queries:read"],
+    primaryMobile: true,
+  },
+  {
+    label: "Assessments",
+    shortLabel: "Assess",
+    href: "/assessments",
+    icon: ClipboardCheck,
+    anyPermission: ["students:update_assessment", "queries:create"],
+    primaryMobile: true,
+  },
+  {
+    label: "Demos",
+    shortLabel: "Demos",
+    href: "/demos",
+    icon: CalendarCheck2,
+    anyPermission: ["students:manage_demo", "queries:create"],
+    primaryMobile: true,
+  },
+  {
+    label: "Overview",
+    shortLabel: "Summary",
     href: "/dashboard",
     icon: LayoutDashboard,
     primaryMobile: true,
   },
   {
-    label: "Leads Pipeline",
-    shortLabel: "Leads",
-    href: "/leads",
-    icon: GraduationCap,
-    requiredPermission: "leads:read",
-    primaryMobile: true,
-  },
-  {
-    label: "Sessions",
-    shortLabel: "Sessions",
-    href: "/sessions",
-    icon: CalendarClock,
-    requiredPermission: "sessions:read",
-    primaryMobile: true,
-  },
-  {
-    label: "Post-Demo",
-    shortLabel: "Feedback",
-    href: "/post-demo",
-    icon: ClipboardCheck,
-    requiredPermission: "sessions:read",
-    primaryMobile: true,
-  },
-  { label: "Contacts", href: "/contacts", icon: Users, requiredPermission: "contacts:read" },
-  { label: "Deals", href: "/deals", icon: Briefcase, requiredPermission: "deals:read" },
-  { label: "Accounts", href: "/accounts", icon: Building2, requiredPermission: "accounts:read" },
-  {
-    label: "Admin & RBAC",
+    label: "Users & Roles",
     href: "/admin",
     icon: Shield,
-    requiredPermission: "users:manage_roles",
+    anyPermission: ["users:manage_roles"],
   },
 ];
 
@@ -96,10 +90,12 @@ export function AppShell({
   const [signingOut, setSigningOut] = useState(false);
 
   const visibleNavItems = NAV_ITEMS.filter(
-    (item) => !item.requiredPermission || hasPermission(role, item.requiredPermission)
+    (item) => !item.anyPermission || hasAnyPermission(role, item.anyPermission)
   );
 
-  const mobileBottomItems = visibleNavItems.filter((item) => item.primaryMobile).slice(0, 4);
+  const mobileBottomItems = visibleNavItems
+    .filter((item) => item.primaryMobile)
+    .slice(0, 4);
 
   async function handleSignOut() {
     if (!supabaseConfigured) {
@@ -132,10 +128,10 @@ export function AppShell({
           </div>
           <div className="min-w-0">
             <span className="block truncate text-sm font-semibold tracking-tight text-white">
-              READ Portal
+              READ Queries
             </span>
             <p className="truncate text-[11px] text-emerald-300">
-              Inquiry &amp; Operations
+              Mobile Query System
             </p>
           </div>
         </div>
@@ -143,19 +139,20 @@ export function AppShell({
         <nav className="space-y-1.5 px-3 py-4">
           {visibleNavItems.map((item) => {
             const Icon = item.icon;
-            const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+            const active =
+              pathname === item.href || pathname.startsWith(`${item.href}/`);
             return (
               <Link
                 key={item.href}
                 href={item.href}
                 onClick={() => setMobileOpen(false)}
-                className={`flex min-h-[44px] items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors ${
+                className={`flex min-h-[48px] items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors ${
                   active
                     ? "bg-emerald-600 text-white shadow-xs"
                     : "text-slate-300 hover:bg-slate-800 hover:text-white active:bg-slate-800"
                 }`}
               >
-                <Icon className="h-4.5 w-4.5 shrink-0" />
+                <Icon className="h-5 w-5 shrink-0" />
                 {item.label}
               </Link>
             );
@@ -178,16 +175,20 @@ export function AppShell({
           type="button"
           onClick={handleSignOut}
           disabled={signingOut}
-          className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-800 px-3 py-2.5 text-sm font-medium text-slate-200 transition hover:bg-slate-700 active:bg-slate-700 disabled:opacity-50"
+          className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-800 px-3 py-2.5 text-sm font-medium text-slate-200 transition hover:bg-slate-700 active:bg-slate-700 disabled:opacity-50"
         >
           <LogOut className="h-4 w-4" />
-          {signingOut ? "Signing out..." : supabaseConfigured ? "Sign out" : "Go to Sign In"}
+          {signingOut
+            ? "Signing out..."
+            : supabaseConfigured
+            ? "Sign out"
+            : "Go to Sign In"}
         </button>
       </div>
     </div>
   );
 
-  const pageTitle = pathname.split("/").filter(Boolean)[0] ?? "dashboard";
+  const pageTitle = pathname.split("/").filter(Boolean)[0] ?? "queries";
 
   return (
     <div className="flex min-h-screen bg-slate-50">
@@ -208,7 +209,7 @@ export function AppShell({
             type="button"
             aria-label="Close navigation"
             onClick={() => setMobileOpen(false)}
-            className="relative z-10 m-3 flex h-11 w-11 items-center justify-center rounded-full bg-white text-slate-800 shadow-lg active:scale-95"
+            className="relative z-10 m-3 flex h-12 w-12 items-center justify-center rounded-full bg-white text-slate-800 shadow-lg active:scale-95"
           >
             <X className="h-5 w-5" />
           </button>
@@ -222,19 +223,14 @@ export function AppShell({
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-700 hover:bg-slate-100 active:bg-slate-200 lg:hidden"
+              className="flex h-12 w-12 items-center justify-center rounded-xl text-slate-700 hover:bg-slate-100 active:bg-slate-200 lg:hidden"
               aria-label="Open navigation"
             >
               <Menu className="h-5 w-5" />
             </button>
-            <div className="min-w-0">
-              <span className="hidden text-xs text-slate-400 sm:inline">
-                READ Portal /{" "}
-              </span>
-              <span className="truncate text-sm font-semibold text-slate-900 capitalize sm:text-base">
-                {pageTitle.replace("-", " ")}
-              </span>
-            </div>
+            <span className="truncate text-base font-semibold text-slate-900 capitalize">
+              {pageTitle.replace("-", " ")}
+            </span>
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
@@ -247,25 +243,26 @@ export function AppShell({
           </div>
         </header>
 
-        <main className="flex-1 p-3.5 pb-24 sm:p-6 sm:pb-24 lg:p-8 lg:pb-8">
+        <main className="flex-1 p-3.5 pb-28 sm:p-6 sm:pb-28 lg:p-8 lg:pb-10">
           {children}
         </main>
       </div>
 
       {/* Mobile Native-App Bottom Navigation Bar */}
       <nav
-        aria-label="Mobile quick navigation"
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur pb-[env(safe-area-inset-bottom)] lg:hidden"
+        aria-label="Mobile navigation"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
       >
         <div className="grid grid-cols-5">
           {mobileBottomItems.map((item) => {
             const Icon = item.icon;
-            const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+            const active =
+              pathname === item.href || pathname.startsWith(`${item.href}/`);
             return (
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex min-h-[58px] flex-col items-center justify-center gap-1 px-1 py-1.5 text-[11px] font-medium transition active:bg-slate-100 ${
+                className={`flex min-h-[60px] flex-col items-center justify-center gap-1 px-1 py-1.5 text-[11px] font-medium transition active:bg-slate-100 ${
                   active ? "text-emerald-700" : "text-slate-500"
                 }`}
               >
@@ -274,7 +271,7 @@ export function AppShell({
                     active ? "bg-emerald-50 text-emerald-700" : ""
                   }`}
                 >
-                  <Icon className="h-4.5 w-4.5" />
+                  <Icon className="h-5 w-5" />
                 </span>
                 <span className="truncate">{item.shortLabel ?? item.label}</span>
               </Link>
@@ -283,10 +280,10 @@ export function AppShell({
           <button
             type="button"
             onClick={() => setMobileOpen(true)}
-            className="flex min-h-[58px] flex-col items-center justify-center gap-1 px-1 py-1.5 text-[11px] font-medium text-slate-500 transition active:bg-slate-100"
+            className="flex min-h-[60px] flex-col items-center justify-center gap-1 px-1 py-1.5 text-[11px] font-medium text-slate-500 transition active:bg-slate-100"
           >
             <span className="flex h-7 w-11 items-center justify-center rounded-full">
-              <MoreHorizontal className="h-4.5 w-4.5" />
+              <MoreHorizontal className="h-5 w-5" />
             </span>
             <span>More</span>
           </button>

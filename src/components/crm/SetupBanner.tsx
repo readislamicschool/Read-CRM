@@ -40,7 +40,7 @@ export function SetupBanner() {
                 </code>{" "}
                 and{" "}
                 <code className="rounded bg-slate-100 px-1 py-0.5">
-                  002_lead_management_dirasa.sql
+                  005_query_management_system.sql
                 </code>{" "}
                 in the Supabase SQL Editor.
               </p>
