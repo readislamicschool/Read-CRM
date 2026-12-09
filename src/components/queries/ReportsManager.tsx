@@ -6,6 +6,7 @@ import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import {
   ArrowLeft,
+  BadgeCheck,
   Calendar,
   Download,
   FileDown,
@@ -16,19 +17,22 @@ import {
   Search,
   XCircle,
 } from "lucide-react";
-import type { AppRole, QueryRecord, StudentRecord } from "@/types/database";
+import type { QueryRecord, StudentRecord } from "@/types/database";
 import {
   APPLICATION_META,
   ASSESSMENT_META,
   CANCELLATION_REASON_LABELS,
   COMMUNICATION_META,
+  CONFIRM_META,
   DEMO_META,
   OUTCOME_META,
 } from "@/lib/query-constants";
 import { ROLE_METADATA } from "@/lib/rbac";
+import { useQueryData } from "./QueryDataProvider";
 
 export type ReportStatusFilter =
   | "all"
+  | "confirm"
   | "applied"
   | "not_applied"
   | "comm_in_progress"
@@ -44,6 +48,7 @@ export type ReportStatusFilter =
 
 const REPORT_STATUS_OPTIONS: Array<{ value: ReportStatusFilter; label: string }> = [
   { value: "all", label: "All Statuses" },
+  { value: "confirm", label: "Confirm" },
   { value: "applied", label: "Applied" },
   { value: "not_applied", label: "Not Applied" },
   { value: "comm_in_progress", label: "Communication In Progress" },
@@ -60,6 +65,7 @@ const REPORT_STATUS_OPTIONS: Array<{ value: ReportStatusFilter; label: string }>
 
 const QUICK_STATUS_CHIPS: Array<{ value: ReportStatusFilter; label: string }> = [
   { value: "all", label: "All" },
+  { value: "confirm", label: "Confirm" },
   { value: "applied", label: "Applied" },
   { value: "not_applied", label: "Not Applied" },
   { value: "comm_in_progress", label: "Comm. In Progress" },
@@ -69,17 +75,12 @@ const QUICK_STATUS_CHIPS: Array<{ value: ReportStatusFilter; label: string }> = 
   { value: "cancelled", label: "Cancelled" },
 ];
 
-interface ReportsManagerProps {
-  students: StudentRecord[];
-  queries: QueryRecord[];
-  role: AppRole;
-  userEmail?: string | null;
-}
-
 function matchesStatusFilter(student: StudentRecord, filter: ReportStatusFilter): boolean {
   switch (filter) {
     case "all":
       return true;
+    case "confirm":
+      return student.is_confirmed === true;
     case "applied":
       return student.application_status === "applied";
     case "not_applied":
@@ -192,12 +193,8 @@ function csvCell(value: string | number | null | undefined): string {
   return str;
 }
 
-export function ReportsManager({
-  students,
-  queries,
-  role,
-  userEmail,
-}: ReportsManagerProps) {
+export function ReportsManager() {
+  const { students, queries, role, userEmail } = useQueryData();
   const [statusFilter, setStatusFilter] = useState<ReportStatusFilter>("all");
   const [search, setSearch] = useState("");
   const [fromDate, setFromDate] = useState("");
@@ -240,6 +237,7 @@ export function ReportsManager({
             ? CANCELLATION_REASON_LABELS[student.cancellation_reason]
             : "",
           student.cancellation_custom_reason ?? "",
+          student.is_confirmed ? "confirmed confirm" : "",
         ]
           .join(" ")
           .toLowerCase();
@@ -253,6 +251,7 @@ export function ReportsManager({
 
   const summary = useMemo(() => {
     const total = filteredStudents.length;
+    const confirmed = filteredStudents.filter((s) => s.is_confirmed).length;
     const applied = filteredStudents.filter((s) => s.application_status === "applied").length;
     const notApplied = filteredStudents.filter(
       (s) => s.application_status === "not_applied"
@@ -295,6 +294,7 @@ export function ReportsManager({
 
     return {
       total,
+      confirmed,
       applied,
       notApplied,
       commInProgress,
@@ -388,8 +388,8 @@ export function ReportsManager({
       head: [
         [
           "Matching Students",
-          "Applied",
-          "Not Applied",
+          "Confirmed",
+          "Applied / Not Applied",
           "Comm. In Progress",
           "Assessments (Active / Done)",
           "Demos (Active / Done)",
@@ -401,8 +401,8 @@ export function ReportsManager({
       body: [
         [
           String(summary.total),
-          String(summary.applied),
-          String(summary.notApplied),
+          String(summary.confirmed),
+          `${summary.applied} / ${summary.notApplied}`,
           String(summary.commInProgress),
           `${summary.assessmentsActive} / ${summary.assessmentsDone}`,
           `${summary.demosActive} / ${summary.demosDone}`,
@@ -507,7 +507,9 @@ export function ReportsManager({
               COMMUNICATION_META[student.communication_status].label,
               formatAssessmentDetail(student),
               formatDemoDetail(student),
-              OUTCOME_META[student.final_outcome].label,
+              student.is_confirmed
+                ? `Confirm | ${OUTCOME_META[student.final_outcome].label}`
+                : OUTCOME_META[student.final_outcome].label,
               formatCancellationDetail(student),
               formatNotesSummary(student),
             ])
@@ -527,6 +529,7 @@ export function ReportsManager({
       "Contact Number",
       "Query Group Size",
       "Application Status",
+      "Confirm Status",
       "Communication Status",
       "Communication Notes",
       "Assessment Status",
@@ -552,6 +555,7 @@ export function ReportsManager({
         s.contact_number,
         parentQuery?.student_count ?? "",
         APPLICATION_META[s.application_status].label,
+        s.is_confirmed ? "Confirmed" : "No",
         COMMUNICATION_META[s.communication_status].label,
         formatCommunicationNotes(s),
         ASSESSMENT_META[s.assessment_status].label,
@@ -681,7 +685,9 @@ export function ReportsManager({
                 onClick={() => setStatusFilter(chip.value)}
                 className={`min-h-[40px] shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
                   active
-                    ? "bg-slate-900 text-white shadow-xs"
+                    ? chip.value === "confirm"
+                      ? "bg-blue-600 text-white shadow-xs"
+                      : "bg-slate-900 text-white shadow-xs"
                     : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
                 }`}
               >
@@ -762,7 +768,9 @@ export function ReportsManager({
         <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs">
           <p className="text-[11px] font-medium text-slate-500">Matching Students</p>
           <p className="mt-1 text-2xl font-bold text-slate-900">{summary.total}</p>
-          <p className="text-[11px] text-slate-400">{activeFilterLabel}</p>
+          <p className="text-[11px] text-blue-700 font-medium">
+            {summary.confirmed} confirmed
+          </p>
         </div>
 
         <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-3.5 shadow-2xs">
@@ -903,6 +911,14 @@ export function ReportsManager({
                     >
                       {APPLICATION_META[student.application_status].label}
                     </span>
+                    {student.is_confirmed && (
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${CONFIRM_META.badgeClass}`}
+                      >
+                        <BadgeCheck className="h-3 w-3" />
+                        {CONFIRM_META.confirmedLabel}
+                      </span>
+                    )}
                     <span
                       className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium ${COMMUNICATION_META[student.communication_status].badgeClass}`}
                     >
@@ -1006,11 +1022,21 @@ export function ReportsManager({
                           {formatDemoDetail(student)}
                         </td>
                         <td className="px-3.5 py-3">
-                          <span
-                            className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ${OUTCOME_META[student.final_outcome].badgeClass}`}
-                          >
-                            {OUTCOME_META[student.final_outcome].label}
-                          </span>
+                          <div className="flex flex-wrap gap-1">
+                            {student.is_confirmed && (
+                              <span
+                                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${CONFIRM_META.badgeClass}`}
+                              >
+                                <BadgeCheck className="h-3 w-3" />
+                                {CONFIRM_META.label}
+                              </span>
+                            )}
+                            <span
+                              className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ${OUTCOME_META[student.final_outcome].badgeClass}`}
+                            >
+                              {OUTCOME_META[student.final_outcome].label}
+                            </span>
+                          </div>
                         </td>
                         <td className="px-3.5 py-3">
                           {student.final_outcome === "cancelled" ? (

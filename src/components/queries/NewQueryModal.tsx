@@ -243,7 +243,7 @@ export function NewQueryModal({
               </span>
             </div>
             <p className="mt-0.5 text-[11px] text-slate-500">
-              Tap to combine active states (e.g., Applied + Communication in Progress).
+              Tap to combine active states (e.g., Confirm + Applied or Communication in Progress).
             </p>
 
             <div
@@ -270,6 +270,8 @@ export function NewQueryModal({
                       isSelected
                         ? opt.value === "cancelled"
                           ? "border-rose-600 bg-rose-50 text-rose-800 ring-1 ring-rose-500/30"
+                          : opt.value === "confirm"
+                          ? "border-blue-600 bg-blue-50 text-blue-900 ring-1 ring-blue-500/30"
                           : "border-emerald-600 bg-emerald-50 text-emerald-900 ring-1 ring-emerald-500/30"
                         : isDisabled
                         ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 opacity-55"
@@ -282,6 +284,8 @@ export function NewQueryModal({
                         isSelected
                           ? opt.value === "cancelled"
                             ? "border-rose-600 bg-rose-600 text-white"
+                            : opt.value === "confirm"
+                            ? "border-blue-600 bg-blue-600 text-white"
                             : "border-emerald-600 bg-emerald-600 text-white"
                           : "border-slate-300 bg-white"
                       }`}

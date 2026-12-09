@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import {
+  BadgeCheck,
   CalendarClock,
   CheckCircle2,
   ChevronDown,
@@ -28,6 +29,7 @@ import {
   ASSESSMENT_META,
   CANCELLATION_REASONS,
   COMMUNICATION_META,
+  CONFIRM_META,
   DEMO_META,
   OUTCOME_META,
 } from "@/lib/query-constants";
@@ -196,11 +198,33 @@ export function StudentCard({
 
   async function handleSetOutcome(outcome: FinalOutcome) {
     if (outcome === "cancelled") {
+      if (student.is_confirmed) {
+        setLocalError("Clear Confirm status before marking Cancelled.");
+        return;
+      }
       setShowCancelForm(true);
+      return;
+    }
+    if (outcome === "not_enrolled" && student.is_confirmed) {
+      setLocalError("Clear Confirm status before marking Not Enrolled.");
       return;
     }
     setShowCancelForm(false);
     await runUpdate({ final_outcome: outcome });
+  }
+
+  async function handleToggleConfirm() {
+    if (
+      !student.is_confirmed &&
+      (student.final_outcome === "cancelled" ||
+        student.final_outcome === "not_enrolled")
+    ) {
+      setLocalError(
+        "Confirm cannot be combined with Cancelled or Not Enrolled. Reset outcome first."
+      );
+      return;
+    }
+    await runUpdate({ is_confirmed: !student.is_confirmed });
   }
 
   async function handleConfirmCancel(event: FormEvent) {
@@ -222,6 +246,9 @@ export function StudentCard({
   const assessMeta = ASSESSMENT_META[student.assessment_status];
   const demoMeta = DEMO_META[student.demo_status];
   const outcomeMeta = OUTCOME_META[student.final_outcome];
+  const isOutcomeBlockingConfirm =
+    student.final_outcome === "cancelled" ||
+    student.final_outcome === "not_enrolled";
 
   return (
     <article className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs transition">
@@ -254,6 +281,14 @@ export function StudentCard({
             <span className="text-xs text-slate-400">
               {new Date(student.created_at).toLocaleDateString()}
             </span>
+            {student.is_confirmed && (
+              <span
+                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${CONFIRM_META.badgeClass}`}
+              >
+                <BadgeCheck className="h-3 w-3" />
+                {CONFIRM_META.label}
+              </span>
+            )}
             {student.communication_status === "in_progress" && (
               <span
                 className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${commMeta.badgeClass}`}
@@ -274,7 +309,7 @@ export function StudentCard({
         {/* Applied / Not Applied Quick Toggle */}
         <button
           type="button"
-          disabled={!canEditApplication || saving}
+          disabled={!canEditApplication}
           onClick={() =>
             runUpdate({
               application_status:
@@ -325,6 +360,34 @@ export function StudentCard({
       {/* Expanded Status Tabs & Sub-forms */}
       {isExpanded && (
         <div className="mt-3 space-y-3 border-t border-slate-100 pt-3">
+          {/* Confirm Multi-Select Status Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-100 bg-blue-50/40 px-3 py-2.5">
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-slate-800">Confirm Status</p>
+              <p className="text-[11px] text-slate-500">
+                {isOutcomeBlockingConfirm
+                  ? "Disabled while Cancelled or Not Enrolled"
+                  : "Combine with Applied, Not Applied, or Communication in Progress"}
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={!canEditOutcome || isOutcomeBlockingConfirm}
+              aria-pressed={student.is_confirmed}
+              onClick={handleToggleConfirm}
+              className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition active:scale-95 ${
+                student.is_confirmed
+                  ? CONFIRM_META.activeButtonClass
+                  : isOutcomeBlockingConfirm
+                  ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 opacity-60"
+                  : "border-blue-300 bg-white text-blue-700 hover:bg-blue-50"
+              }`}
+            >
+              <BadgeCheck className="h-4 w-4" />
+              {student.is_confirmed ? "Confirmed" : "Mark Confirm"}
+            </button>
+          </div>
+
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <button
               type="button"
@@ -748,7 +811,24 @@ export function StudentCard({
             )}
           </div>
 
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <button
+              type="button"
+              disabled={!canEditOutcome || isOutcomeBlockingConfirm}
+              aria-pressed={student.is_confirmed}
+              onClick={handleToggleConfirm}
+              className={`inline-flex min-h-[48px] items-center justify-center gap-1 rounded-xl border px-2 py-2 text-xs font-semibold transition ${
+                student.is_confirmed
+                  ? CONFIRM_META.activeButtonClass
+                  : isOutcomeBlockingConfirm
+                  ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 opacity-55"
+                  : "border-slate-300 bg-white text-slate-700 hover:border-blue-400"
+              }`}
+            >
+              <BadgeCheck className="h-3.5 w-3.5" />
+              Confirm
+            </button>
+
             <button
               type="button"
               disabled={!canEditOutcome || saving}
@@ -765,31 +845,57 @@ export function StudentCard({
 
             <button
               type="button"
-              disabled={!canEditOutcome || saving}
+              disabled={!canEditOutcome || saving || student.is_confirmed}
               onClick={() => handleSetOutcome("not_enrolled")}
               className={`min-h-[48px] rounded-xl border px-2 py-2 text-xs font-semibold transition ${
                 student.final_outcome === "not_enrolled"
                   ? "border-orange-600 bg-orange-500 text-white"
+                  : student.is_confirmed
+                  ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 opacity-55"
                   : "border-slate-300 bg-white text-slate-700"
-              } disabled:opacity-60`}
+              }`}
             >
               Not Enrolled
             </button>
 
             <button
               type="button"
-              disabled={!canEditOutcome || saving}
+              disabled={!canEditOutcome || saving || student.is_confirmed}
               onClick={() => handleSetOutcome("cancelled")}
               className={`inline-flex min-h-[48px] items-center justify-center gap-1 rounded-xl border px-2 py-2 text-xs font-semibold transition ${
                 student.final_outcome === "cancelled" || showCancelForm
                   ? "border-rose-600 bg-rose-600 text-white"
+                  : student.is_confirmed
+                  ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 opacity-55"
                   : "border-slate-300 bg-white text-slate-700"
-              } disabled:opacity-60`}
+              }`}
             >
               <XCircle className="h-3.5 w-3.5" />
               Cancelled
             </button>
           </div>
+
+          {(student.is_confirmed || student.final_outcome !== "pending") &&
+            canEditOutcome && (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                <span>
+                  {student.is_confirmed
+                    ? "Not Enrolled & Cancelled are disabled while Confirm is active."
+                    : isOutcomeBlockingConfirm
+                    ? "Confirm is disabled while Cancelled or Not Enrolled is active."
+                    : "Outcome recorded."}
+                </span>
+                {student.final_outcome !== "pending" && (
+                  <button
+                    type="button"
+                    onClick={() => handleSetOutcome("pending")}
+                    className="font-semibold text-emerald-700 hover:underline"
+                  >
+                    Reset Outcome to In Pipeline
+                  </button>
+                )}
+              </div>
+            )}
 
           {showCancelForm && (
             <form

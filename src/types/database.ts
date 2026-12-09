@@ -82,6 +82,7 @@ export type StudentRecord = {
   demo_scheduled_at: string | null;
   demo_finished_at: string | null;
   post_demo_feedback: string | null;
+  is_confirmed: boolean;
   final_outcome: FinalOutcome;
   cancellation_reason: CancellationReason | null;
   cancellation_custom_reason: string | null;

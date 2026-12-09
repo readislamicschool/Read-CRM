@@ -133,9 +133,31 @@ export async function PATCH(
     );
   }
 
-  // Validate Cancellation Reason rule
+  // Validate mutual exclusion between Confirm and Cancelled / Not Enrolled
+  const explicitConfirm =
+    typeof body.is_confirmed === "boolean" ? body.is_confirmed : undefined;
   const nextOutcome = (body.final_outcome ??
     existing.final_outcome) as FinalOutcome;
+
+  if (
+    explicitConfirm === true &&
+    (body.final_outcome === "cancelled" || body.final_outcome === "not_enrolled")
+  ) {
+    return NextResponse.json(
+      { error: "Confirm cannot be combined with Cancelled or Not Enrolled" },
+      { status: 400 }
+    );
+  }
+
+  // Validate Cancellation Reason rule
+  const effectiveOutcome =
+    explicitConfirm === true &&
+    body.final_outcome === undefined &&
+    (existing.final_outcome === "cancelled" ||
+      existing.final_outcome === "not_enrolled")
+      ? ("pending" as FinalOutcome)
+      : nextOutcome;
+
   const nextCancelReason =
     body.cancellation_reason !== undefined
       ? (body.cancellation_reason as CancellationReason | null)
@@ -145,7 +167,7 @@ export async function PATCH(
       ? (body.cancellation_custom_reason as string | null)
       : existing.cancellation_custom_reason;
 
-  if (nextOutcome === "cancelled") {
+  if (effectiveOutcome === "cancelled") {
     if (!nextCancelReason) {
       return NextResponse.json(
         { error: "Reason of Cancellation is required" },
@@ -251,11 +273,31 @@ export async function PATCH(
       String(body.post_demo_feedback || "").trim() || null;
   }
 
-  // Outcome & Cancellation fields
+  // Confirm & Outcome & Cancellation fields
+  if (typeof body.is_confirmed === "boolean") {
+    updateData.is_confirmed = body.is_confirmed;
+    if (
+      body.is_confirmed &&
+      body.final_outcome === undefined &&
+      (existing.final_outcome === "cancelled" ||
+        existing.final_outcome === "not_enrolled")
+    ) {
+      updateData.final_outcome = "pending";
+      updateData.cancellation_reason = null;
+      updateData.cancellation_custom_reason = null;
+      updateData.cancelled_at = null;
+    }
+  }
   if (body.final_outcome !== undefined) {
     updateData.final_outcome = body.final_outcome as FinalOutcome;
     if (body.final_outcome === "cancelled") {
+      updateData.is_confirmed = false;
       updateData.cancelled_at = new Date().toISOString();
+    } else if (body.final_outcome === "not_enrolled") {
+      updateData.is_confirmed = false;
+      updateData.cancellation_reason = null;
+      updateData.cancellation_custom_reason = null;
+      updateData.cancelled_at = null;
     } else {
       updateData.cancellation_reason = null;
       updateData.cancellation_custom_reason = null;

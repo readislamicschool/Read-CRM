@@ -105,6 +105,13 @@ export const OUTCOME_META: Record<
   },
 };
 
+export const CONFIRM_META = {
+  label: "Confirm",
+  confirmedLabel: "Confirmed",
+  badgeClass: "bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-600/25",
+  activeButtonClass: "border-blue-600 bg-blue-600 text-white",
+};
+
 export const CANCELLATION_REASONS: Array<{
   value: CancellationReason;
   label: string;
@@ -130,6 +137,7 @@ export type InitialQueryStatus =
   | "communication_in_progress"
   | "assessment_pending"
   | "requested_demo"
+  | "confirm"
   | "enrolled"
   | "not_enrolled"
   | "cancelled";
@@ -143,6 +151,7 @@ export const INITIAL_STATUS_OPTIONS: Array<{
   { value: "communication_in_progress", label: "Communication in Progress" },
   { value: "assessment_pending", label: "Assessment Scheduled/Pending" },
   { value: "requested_demo", label: "Requested Demo" },
+  { value: "confirm", label: "Confirm" },
   { value: "enrolled", label: "Enrolled" },
   { value: "not_enrolled", label: "Not Enrolled" },
   { value: "cancelled", label: "Cancelled" },
@@ -151,6 +160,7 @@ export const INITIAL_STATUS_OPTIONS: Array<{
 const MUTUALLY_EXCLUSIVE_GROUPS: InitialQueryStatus[][] = [
   ["applied", "not_applied"],
   ["enrolled", "not_enrolled", "cancelled"],
+  ["confirm", "not_enrolled", "cancelled"],
 ];
 
 export function getConflictingInitialStatuses(
@@ -195,6 +205,7 @@ export function resolveInitialStatusFields(params: {
   assessment_status: AssessmentStatus;
   demo_status: DemoStatus;
   demo_requested_at: string | null;
+  is_confirmed: boolean;
   final_outcome: FinalOutcome;
   cancellation_reason: CancellationReason | null;
   cancellation_custom_reason: string | null;
@@ -213,6 +224,10 @@ export function resolveInitialStatusFields(params: {
       : "none",
     demo_status: statuses.includes("requested_demo") ? "requested" : "none",
     demo_requested_at: statuses.includes("requested_demo") ? now : null,
+    is_confirmed:
+      statuses.includes("confirm") &&
+      !statuses.includes("not_enrolled") &&
+      !statuses.includes("cancelled"),
     final_outcome: statuses.includes("enrolled")
       ? "enrolled"
       : statuses.includes("not_enrolled")
