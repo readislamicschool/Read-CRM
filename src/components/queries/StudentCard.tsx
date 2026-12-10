@@ -29,6 +29,7 @@ import {
   APPLICATION_META,
   ASSESSMENT_META,
   CANCELLATION_REASONS,
+  CANCELLATION_REASON_LABELS,
   COMMUNICATION_META,
   CONFIRM_META,
   DEMO_META,
@@ -74,8 +75,11 @@ export function StudentCard({
   const [saving, setSaving] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
 
-  // Communication state
+  // Communication & Remarks state
   const [noteInput, setNoteInput] = useState("");
+  const [editingRemarks, setEditingRemarks] = useState(false);
+  const [remarksDraft, setRemarksDraft] = useState(student.remarks ?? "");
+  const [commRemarksDraft, setCommRemarksDraft] = useState(student.remarks ?? "");
 
   // Assessment state
   const [assessTeacher, setAssessTeacher] = useState(
@@ -136,7 +140,45 @@ export function StudentCard({
 
   function toggleTab(tab: Exclude<SectionTab, null>) {
     setLocalError(null);
+    if (tab === "comm") {
+      setCommRemarksDraft(student.remarks ?? "");
+    }
+    if (tab === "outcome") {
+      setCancelReason(student.cancellation_reason ?? "high_fees");
+      setCancelCustom(student.cancellation_custom_reason ?? "");
+    }
     setActiveTab(tab);
+  }
+
+  function openInlineRemarksEditor() {
+    setLocalError(null);
+    setRemarksDraft(student.remarks ?? "");
+    setEditingRemarks(true);
+  }
+
+  async function handleSaveInlineRemarks(event: FormEvent) {
+    event.preventDefault();
+    const ok = await runUpdate({ remarks: remarksDraft.trim() || null });
+    if (ok) {
+      setCommRemarksDraft(remarksDraft.trim());
+      setEditingRemarks(false);
+    }
+  }
+
+  async function handleSaveCommRemarks() {
+    const ok = await runUpdate({ remarks: commRemarksDraft.trim() || null });
+    if (ok) {
+      setRemarksDraft(commRemarksDraft.trim());
+    }
+  }
+
+  function openEditCancellationReason() {
+    setLocalError(null);
+    setCancelReason(student.cancellation_reason ?? "high_fees");
+    setCancelCustom(student.cancellation_custom_reason ?? "");
+    setShowCancelForm(true);
+    setActiveTab("outcome");
+    setIsExpanded(true);
   }
 
   async function handleAddNote(event: FormEvent) {
@@ -208,6 +250,8 @@ export function StudentCard({
         setLocalError("Clear Confirm status before marking Cancelled.");
         return;
       }
+      setCancelReason(student.cancellation_reason ?? "high_fees");
+      setCancelCustom(student.cancellation_custom_reason ?? "");
       setShowCancelForm(true);
       return;
     }
@@ -245,6 +289,17 @@ export function StudentCard({
   const demoMeta = DEMO_META[student.demo_status];
   const outcomeMeta = OUTCOME_META[student.final_outcome];
   const isOutcomeBlockingConfirm = student.final_outcome === "cancelled";
+  const isCancelEditorOpen =
+    showCancelForm || student.final_outcome === "cancelled";
+  const formattedCancelReason =
+    student.final_outcome === "cancelled"
+      ? student.cancellation_reason
+        ? student.cancellation_reason === "other" &&
+          student.cancellation_custom_reason?.trim()
+          ? `${CANCELLATION_REASON_LABELS[student.cancellation_reason]}: ${student.cancellation_custom_reason.trim()}`
+          : CANCELLATION_REASON_LABELS[student.cancellation_reason]
+        : "No reason recorded yet"
+      : null;
 
   return (
     <article className="rounded-2xl border-2 border-slate-300/85 bg-white p-4 shadow-sm ring-1 ring-slate-900/[0.03] transition hover:border-slate-400/80">
@@ -303,11 +358,75 @@ export function StudentCard({
               </span>
             )}
           </div>
-          {student.remarks && (
-            <p className="mt-1.5 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs text-slate-600">
-              <span className="font-semibold text-slate-700">Remarks:</span>{" "}
-              {student.remarks}
-            </p>
+          {(student.remarks || editingRemarks) && (
+            <div className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600">
+              {editingRemarks ? (
+                <form onSubmit={handleSaveInlineRemarks} className="space-y-2">
+                  <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-600">
+                    Edit Remarks
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={remarksDraft}
+                    onChange={(e) => setRemarksDraft(e.target.value)}
+                    placeholder="Add or edit remarks (clear to remove)..."
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-base text-slate-900 focus:border-emerald-600 focus:outline-none sm:text-sm"
+                  />
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="submit"
+                      disabled={saving}
+                      className="min-h-[38px] rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+                    >
+                      Save Remarks
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditingRemarks(false)}
+                      className="min-h-[38px] rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <div className="flex items-start justify-between gap-2">
+                  <p className="min-w-0 flex-1 break-words">
+                    <span className="font-semibold text-slate-700">Remarks:</span>{" "}
+                    {student.remarks}
+                  </p>
+                  {canEditComm && (
+                    <button
+                      type="button"
+                      onClick={openInlineRemarksEditor}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50"
+                    >
+                      <Pencil className="h-3 w-3" />
+                      Edit
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {student.final_outcome === "cancelled" && formattedCancelReason && (
+            <div className="mt-2 flex items-start justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50/70 px-3 py-2 text-xs text-rose-800">
+              <p className="min-w-0 flex-1 break-words">
+                <span className="font-semibold">Cancellation Reason:</span>{" "}
+                {formattedCancelReason}
+              </p>
+              {canEditOutcome && (
+                <button
+                  type="button"
+                  onClick={openEditCancellationReason}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
+                >
+                  <Pencil className="h-3 w-3" />
+                  Edit Reason
+                </button>
+              )}
+            </div>
           )}
         </div>
 
@@ -355,7 +474,15 @@ export function StudentCard({
           type="button"
           onClick={() => {
             setLocalError(null);
-            setIsExpanded((prev) => !prev);
+            setIsExpanded((prev) => {
+              const next = !prev;
+              if (next) {
+                setCommRemarksDraft(student.remarks ?? "");
+                setCancelReason(student.cancellation_reason ?? "high_fees");
+                setCancelCustom(student.cancellation_custom_reason ?? "");
+              }
+              return next;
+            });
           }}
           aria-expanded={isExpanded}
           className={`flex min-h-[48px] flex-1 items-center justify-between rounded-xl border px-4 py-2.5 text-sm font-semibold transition active:scale-[0.99] ${
@@ -500,6 +627,29 @@ export function StudentCard({
                   </button>
                 ))}
               </div>
+
+          {canEditComm && (
+            <div className="space-y-2 rounded-xl border border-sky-200/80 bg-white p-3">
+              <label className="block text-xs font-bold text-slate-700">
+                Remarks (Editable)
+              </label>
+              <textarea
+                rows={2}
+                value={commRemarksDraft}
+                onChange={(e) => setCommRemarksDraft(e.target.value)}
+                placeholder="Add or edit query remarks (leave blank & save to clear)..."
+                className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-base text-slate-900 focus:border-sky-500 focus:bg-white focus:outline-none sm:text-sm"
+              />
+              <button
+                type="button"
+                disabled={saving}
+                onClick={handleSaveCommRemarks}
+                className="min-h-[42px] rounded-xl border border-sky-600 bg-white px-3.5 text-xs font-semibold text-sky-700 hover:bg-sky-50 disabled:opacity-50"
+              >
+                Save Remarks
+              </button>
+            </div>
+          )}
 
           {canEditComm && (
             <form onSubmit={handleAddNote} className="flex gap-2">
@@ -922,14 +1072,16 @@ export function StudentCard({
               </div>
             )}
 
-          {showCancelForm && (
+          {isCancelEditorOpen && (
             <form
               onSubmit={handleConfirmCancel}
               className="space-y-3 rounded-xl border border-rose-200 bg-white p-3"
             >
               <div>
                 <label className="block text-xs font-semibold text-slate-700">
-                  Reason of Cancellation *
+                  {student.final_outcome === "cancelled"
+                    ? "Edit Reason of Cancellation *"
+                    : "Reason of Cancellation *"}
                 </label>
                 <select
                   disabled={!canEditOutcome}
@@ -970,7 +1122,9 @@ export function StudentCard({
                   disabled={saving}
                   className="min-h-[48px] w-full rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
                 >
-                  Save Cancellation
+                  {student.final_outcome === "cancelled"
+                    ? "Update Cancellation Reason"
+                    : "Save Cancellation"}
                 </button>
               )}
             </form>

@@ -294,7 +294,7 @@ export async function PATCH(
     updateData.final_outcome = body.final_outcome as FinalOutcome;
     if (body.final_outcome === "cancelled") {
       updateData.is_confirmed = false;
-      updateData.cancelled_at = new Date().toISOString();
+      updateData.cancelled_at = existing.cancelled_at ?? new Date().toISOString();
     } else {
       updateData.cancellation_reason = null;
       updateData.cancellation_custom_reason = null;
@@ -304,6 +304,12 @@ export async function PATCH(
   if (body.cancellation_reason !== undefined) {
     updateData.cancellation_reason =
       (body.cancellation_reason as CancellationReason | null) || null;
+    if (
+      body.cancellation_reason !== "other" &&
+      body.cancellation_custom_reason === undefined
+    ) {
+      updateData.cancellation_custom_reason = null;
+    }
   }
   if (body.cancellation_custom_reason !== undefined) {
     updateData.cancellation_custom_reason =

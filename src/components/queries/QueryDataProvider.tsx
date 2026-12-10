@@ -186,7 +186,7 @@ function applyOptimisticStudentPatch(
       payload.final_outcome as StudentRecord["final_outcome"];
     if (updated.final_outcome === "cancelled") {
       updated.is_confirmed = false;
-      updated.cancelled_at = now;
+      updated.cancelled_at = student.cancelled_at ?? now;
     } else {
       updated.cancellation_reason = null;
       updated.cancellation_custom_reason = null;
@@ -198,6 +198,12 @@ function applyOptimisticStudentPatch(
     updated.cancellation_reason =
       (payload.cancellation_reason as StudentRecord["cancellation_reason"]) ??
       null;
+    if (
+      payload.cancellation_reason !== "other" &&
+      payload.cancellation_custom_reason === undefined
+    ) {
+      updated.cancellation_custom_reason = null;
+    }
   }
   if (payload.cancellation_custom_reason !== undefined) {
     updated.cancellation_custom_reason =
