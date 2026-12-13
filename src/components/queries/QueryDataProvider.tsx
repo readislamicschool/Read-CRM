@@ -255,6 +255,26 @@ export function QueryDataProvider({
     lastFetchedRef.current = lastFetchedAt;
   }, [lastFetchedAt]);
 
+  // Per-student sequence counter so rapid mobile taps never clobber newer optimistic patches
+  const studentUpdateSeqRef = useRef<Map<string, number>>(new Map());
+
+  // Persist in-memory cache snapshot per user for instant resume while online
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      window.sessionStorage.setItem(
+        `read-crm-cache:${userId}`,
+        JSON.stringify({
+          queries,
+          students,
+          cachedAt: lastFetchedAt,
+        })
+      );
+    } catch {
+      // Ignore storage quota / private-browsing failures
+    }
+  }, [userId, queries, students, lastFetchedAt]);
+
   // Single layout-level Supabase Realtime subscription so tab switches never tear down or re-fetch
   useEffect(() => {
     if (!supabaseConfigured) return;
@@ -327,9 +347,17 @@ export function QueryDataProvider({
           });
           return;
         }
-        if (Array.isArray(data.queries)) setQueries(data.queries);
-        if (Array.isArray(data.students)) setStudents(data.students);
-        setLastFetchedAt(Date.now());
+        if (Array.isArray(data.queries)) {
+          queriesRef.current = data.queries;
+          setQueries(data.queries);
+        }
+        if (Array.isArray(data.students)) {
+          studentsRef.current = data.students;
+          setStudents(data.students);
+        }
+        const now = Date.now();
+        lastFetchedRef.current = now;
+        setLastFetchedAt(now);
       } catch {
         setBanner({
           type: "error",
@@ -341,6 +369,20 @@ export function QueryDataProvider({
     },
     [supabaseConfigured]
   );
+
+  // Silent background refresh only when app returns to foreground after staleTime expires
+  useEffect(() => {
+    if (!supabaseConfigured || typeof document === "undefined") return;
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        void refreshData(false);
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, [supabaseConfigured, refreshData]);
 
   const createQuery = useCallback(
     async (payload: CreateQueryPayload): Promise<boolean> => {
@@ -614,16 +656,21 @@ export function QueryDataProvider({
       const snapshot = studentsRef.current.find((s) => s.id === studentId);
       if (!snapshot) return false;
 
-      // 0ms Optimistic UI Update applied immediately in memory
+      const seq = (studentUpdateSeqRef.current.get(studentId) ?? 0) + 1;
+      studentUpdateSeqRef.current.set(studentId, seq);
+
+      // 0ms Optimistic UI Update applied immediately in memory & ref
       const authorName = userName || userEmail || "Staff";
       const optimistic = applyOptimisticStudentPatch(
         snapshot,
         payload,
         authorName
       );
-      setStudents((prev) =>
-        prev.map((s) => (s.id === studentId ? optimistic : s))
+      const nextList = studentsRef.current.map((s) =>
+        s.id === studentId ? optimistic : s
       );
+      studentsRef.current = nextList;
+      setStudents(nextList);
 
       if (!supabaseConfigured) {
         return true;
@@ -636,11 +683,15 @@ export function QueryDataProvider({
           body: JSON.stringify(payload),
         });
         const data = await res.json();
+        const isLatest =
+          studentUpdateSeqRef.current.get(studentId) === seq;
+
         if (!res.ok) {
-          // Rollback to snapshot on server error
-          setStudents((prev) =>
-            prev.map((s) => (s.id === studentId ? snapshot : s))
-          );
+          if (isLatest) {
+            setStudents((prev) =>
+              prev.map((s) => (s.id === studentId ? snapshot : s))
+            );
+          }
           setBanner({
             type: "error",
             text: data.error || "Failed to update status",
@@ -648,17 +699,21 @@ export function QueryDataProvider({
           return false;
         }
 
-        // Reconcile with authoritative server record
-        setStudents((prev) =>
-          prev.map((s) =>
-            s.id === studentId ? (data.student as StudentRecord) : s
-          )
-        );
+        // Only overwrite local optimistic state if no newer tap occurred while request was in flight
+        if (isLatest && data.student) {
+          setStudents((prev) =>
+            prev.map((s) =>
+              s.id === studentId ? (data.student as StudentRecord) : s
+            )
+          );
+        }
         return true;
       } catch {
-        setStudents((prev) =>
-          prev.map((s) => (s.id === studentId ? snapshot : s))
-        );
+        if (studentUpdateSeqRef.current.get(studentId) === seq) {
+          setStudents((prev) =>
+            prev.map((s) => (s.id === studentId ? snapshot : s))
+          );
+        }
         setBanner({
           type: "error",
           text: "Network error — status change reverted.",

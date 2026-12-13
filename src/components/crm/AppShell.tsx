@@ -153,6 +153,7 @@ export function AppShell({
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch={true}
                 onClick={() => setMobileOpen(false)}
                 className={`flex min-h-[48px] items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors ${
                   active
@@ -270,6 +271,7 @@ export function AppShell({
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch={true}
                 className={`flex min-h-[60px] flex-col items-center justify-center gap-1 px-1 py-1.5 text-[11px] font-medium transition active:bg-slate-100 ${
                   active ? "text-emerald-700" : "text-slate-500"
                 }`}

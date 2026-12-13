@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -40,11 +40,21 @@ export function QueriesWorkspace({ mode }: QueriesWorkspaceProps) {
 
   const [search, setSearch] = useState("");
   const [quickFilter, setQuickFilter] = useState<string>("all");
+  const [assessmentSubTab, setAssessmentSubTab] = useState<
+    "all" | "pending" | "scheduled" | "completed"
+  >("all");
+  const [demoSubTab, setDemoSubTab] = useState<
+    "all" | "requested" | "scheduled" | "finished"
+  >("all");
   const [newQueryOpen, setNewQueryOpen] = useState(false);
   const [editingQueryId, setEditingQueryId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const canCreateQuery = hasPermission(role, "queries:create");
+
+  const handleEditQuery = useCallback((queryId: string) => {
+    setEditingQueryId(queryId);
+  }, []);
 
   const editingQuery = useMemo(
     () => (editingQueryId ? queries.find((q) => q.id === editingQueryId) ?? null : null),
@@ -67,45 +77,120 @@ export function QueriesWorkspace({ mode }: QueriesWorkspaceProps) {
     return map;
   }, [queries]);
 
-  const scopedStudents = useMemo(() => {
-    let base = students;
-    if (mode === "assessments") {
-      base = students.filter((s) =>
-        ["pending", "scheduled", "completed"].includes(s.assessment_status)
-      );
-    } else if (mode === "demos") {
-      base = students.filter((s) =>
-        ["requested", "scheduled", "finished"].includes(s.demo_status)
-      );
+  const modeCounts = useMemo(() => {
+    let assessAll = 0;
+    let assessPending = 0;
+    let assessScheduled = 0;
+    let assessCompleted = 0;
+
+    let demoAll = 0;
+    let demoRequested = 0;
+    let demoScheduled = 0;
+    let demoFinished = 0;
+
+    for (const s of students) {
+      if (s.assessment_status === "pending") {
+        assessAll += 1;
+        assessPending += 1;
+      } else if (s.assessment_status === "scheduled") {
+        assessAll += 1;
+        assessScheduled += 1;
+      } else if (s.assessment_status === "completed") {
+        assessAll += 1;
+        assessCompleted += 1;
+      }
+
+      if (s.demo_status === "requested") {
+        demoAll += 1;
+        demoRequested += 1;
+      } else if (s.demo_status === "scheduled") {
+        demoAll += 1;
+        demoScheduled += 1;
+      } else if (s.demo_status === "finished") {
+        demoAll += 1;
+        demoFinished += 1;
+      }
     }
 
+    return {
+      assessments: {
+        all: assessAll,
+        pending: assessPending,
+        scheduled: assessScheduled,
+        completed: assessCompleted,
+      },
+      demos: {
+        all: demoAll,
+        requested: demoRequested,
+        scheduled: demoScheduled,
+        finished: demoFinished,
+      },
+    };
+  }, [students]);
+
+  const scopedStudents = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return base.filter((s) => {
-      if (quickFilter === "applied" && s.application_status !== "applied") return false;
-      if (quickFilter === "not_applied" && s.application_status !== "not_applied")
-        return false;
-      if (
-        quickFilter === "comm_in_progress" &&
-        s.communication_status !== "in_progress"
-      ) {
-        return false;
-      }
-      if (quickFilter === "confirm" && !s.is_confirmed) return false;
-      if (quickFilter === "enrolled" && s.final_outcome !== "enrolled") return false;
-      if (quickFilter === "cancelled" && s.final_outcome !== "cancelled") return false;
-      if (
-        quickFilter === "assess_pending" &&
-        s.assessment_status !== "pending" &&
-        s.assessment_status !== "scheduled"
-      ) {
-        return false;
-      }
-      if (
-        quickFilter === "demo_active" &&
-        s.demo_status !== "requested" &&
-        s.demo_status !== "scheduled"
-      ) {
-        return false;
+
+    return students.filter((s) => {
+      if (mode === "assessments") {
+        if (
+          s.assessment_status !== "pending" &&
+          s.assessment_status !== "scheduled" &&
+          s.assessment_status !== "completed"
+        ) {
+          return false;
+        }
+        if (
+          assessmentSubTab !== "all" &&
+          s.assessment_status !== assessmentSubTab
+        ) {
+          return false;
+        }
+      } else if (mode === "demos") {
+        if (
+          s.demo_status !== "requested" &&
+          s.demo_status !== "scheduled" &&
+          s.demo_status !== "finished"
+        ) {
+          return false;
+        }
+        if (demoSubTab !== "all" && s.demo_status !== demoSubTab) {
+          return false;
+        }
+      } else {
+        if (quickFilter === "applied" && s.application_status !== "applied")
+          return false;
+        if (
+          quickFilter === "not_applied" &&
+          s.application_status !== "not_applied"
+        ) {
+          return false;
+        }
+        if (
+          quickFilter === "comm_in_progress" &&
+          s.communication_status !== "in_progress"
+        ) {
+          return false;
+        }
+        if (quickFilter === "confirm" && !s.is_confirmed) return false;
+        if (quickFilter === "enrolled" && s.final_outcome !== "enrolled")
+          return false;
+        if (quickFilter === "cancelled" && s.final_outcome !== "cancelled")
+          return false;
+        if (
+          quickFilter === "assess_pending" &&
+          s.assessment_status !== "pending" &&
+          s.assessment_status !== "scheduled"
+        ) {
+          return false;
+        }
+        if (
+          quickFilter === "demo_active" &&
+          s.demo_status !== "requested" &&
+          s.demo_status !== "scheduled"
+        ) {
+          return false;
+        }
       }
 
       if (!q) return true;
@@ -113,10 +198,13 @@ export function QueriesWorkspace({ mode }: QueriesWorkspaceProps) {
         s.contact_number.toLowerCase().includes(q) ||
         s.student_name.toLowerCase().includes(q) ||
         (s.student_age?.toLowerCase().includes(q) ?? false) ||
-        (s.remarks?.toLowerCase().includes(q) ?? false)
+        (s.remarks?.toLowerCase().includes(q) ?? false) ||
+        (s.assessment_teacher_name?.toLowerCase().includes(q) ?? false) ||
+        (s.assessment_enrolled_level?.toLowerCase().includes(q) ?? false) ||
+        (s.demo_teacher_name?.toLowerCase().includes(q) ?? false)
       );
     });
-  }, [students, mode, search, quickFilter]);
+  }, [students, mode, search, quickFilter, assessmentSubTab, demoSubTab]);
 
   async function handleCreateQuery(payload: {
     contact_number: string;
@@ -268,17 +356,137 @@ export function QueriesWorkspace({ mode }: QueriesWorkspaceProps) {
                 key={chip.key}
                 type="button"
                 onClick={() => setQuickFilter(chip.key)}
-                className={`min-h-[40px] shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
+                className={`min-h-[40px] shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition active:scale-[0.98] ${
                   quickFilter === chip.key
                     ? chip.key === "confirm"
                       ? "border-blue-600 bg-blue-600 text-white"
                       : "border-emerald-600 bg-emerald-600 text-white"
-                    : "border-slate-200 bg-white text-slate-700"
+                    : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
                 }`}
               >
                 {chip.label}
               </button>
             ))}
+          </div>
+        )}
+
+        {mode === "assessments" && (
+          <div
+            role="tablist"
+            aria-label="Assessment status sub-tabs"
+            className="flex gap-2 overflow-x-auto pb-1"
+          >
+            {(
+              [
+                {
+                  key: "all",
+                  label: "All",
+                  count: modeCounts.assessments.all,
+                },
+                {
+                  key: "pending",
+                  label: "Assessment Pending",
+                  count: modeCounts.assessments.pending,
+                },
+                {
+                  key: "scheduled",
+                  label: "Assessment Scheduled",
+                  count: modeCounts.assessments.scheduled,
+                },
+                {
+                  key: "completed",
+                  label: "Assessed (Finished)",
+                  count: modeCounts.assessments.completed,
+                },
+              ] as const
+            ).map((tab) => {
+              const active = assessmentSubTab === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  role="tab"
+                  type="button"
+                  aria-selected={active}
+                  onClick={() => setAssessmentSubTab(tab.key)}
+                  className={`inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition active:scale-[0.98] ${
+                    active
+                      ? "border-indigo-600 bg-indigo-600 text-white shadow-xs"
+                      : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[11px] font-bold ${
+                      active
+                        ? "bg-white/20 text-white"
+                        : "bg-indigo-50 text-indigo-700"
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {mode === "demos" && (
+          <div
+            role="tablist"
+            aria-label="Demo status sub-tabs"
+            className="flex gap-2 overflow-x-auto pb-1"
+          >
+            {(
+              [
+                {
+                  key: "all",
+                  label: "All",
+                  count: modeCounts.demos.all,
+                },
+                {
+                  key: "requested",
+                  label: "Demo Requested",
+                  count: modeCounts.demos.requested,
+                },
+                {
+                  key: "scheduled",
+                  label: "Demo Scheduled",
+                  count: modeCounts.demos.scheduled,
+                },
+                {
+                  key: "finished",
+                  label: "Demo Finished",
+                  count: modeCounts.demos.finished,
+                },
+              ] as const
+            ).map((tab) => {
+              const active = demoSubTab === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  role="tab"
+                  type="button"
+                  aria-selected={active}
+                  onClick={() => setDemoSubTab(tab.key)}
+                  className={`inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition active:scale-[0.98] ${
+                    active
+                      ? "border-violet-600 bg-violet-600 text-white shadow-xs"
+                      : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[11px] font-bold ${
+                      active
+                        ? "bg-white/20 text-white"
+                        : "bg-violet-50 text-violet-700"
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         )}
       </div>
@@ -304,7 +512,7 @@ export function QueriesWorkspace({ mode }: QueriesWorkspaceProps) {
                   : null
               }
               onUpdateStudent={updateStudent}
-              onEditQuery={(queryId) => setEditingQueryId(queryId)}
+              onEditQuery={handleEditQuery}
             />
           ))
         )}

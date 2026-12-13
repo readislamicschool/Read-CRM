@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -8,12 +9,14 @@ import {
   ClipboardCheck,
   FileCheck2,
   FileDown,
+  GraduationCap,
   ListChecks,
   RefreshCw,
   ShieldCheck,
   Sparkles,
   XCircle,
 } from "lucide-react";
+import { buildLevelBreakdown } from "@/lib/query-constants";
 import { ALL_ROLES, ROLE_METADATA } from "@/lib/rbac";
 import { RoleBadge } from "@/components/crm/RoleBadge";
 import { useQueryData } from "@/components/queries/QueryDataProvider";
@@ -38,6 +41,11 @@ export function DashboardOverview() {
   const cancelledCount = students.filter(
     (s) => s.final_outcome === "cancelled"
   ).length;
+
+  const levelBreakdown = useMemo(
+    () => buildLevelBreakdown(students),
+    [students]
+  );
 
   return (
     <div className="space-y-5">
@@ -150,6 +158,87 @@ export function DashboardOverview() {
           </p>
         </div>
       </div>
+
+      {/* Level-Wise Enrollment Breakdown (Levels 1 to 14 for Confirmed Students) */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <GraduationCap className="h-5 w-5 text-blue-600" />
+              <h2 className="text-base font-semibold text-slate-900">
+                Level-Wise Enrollment Breakdown (Confirmed Students)
+              </h2>
+            </div>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Aggregated across Levels 1–14 from Assessment Reports for students marked Confirm.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700 ring-1 ring-inset ring-blue-600/20">
+              {levelBreakdown.assignedTotal} / {levelBreakdown.confirmedTotal} Confirmed Placed
+            </span>
+            {levelBreakdown.unassignedConfirmedCount > 0 && (
+              <Link
+                href="/assessments"
+                className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 ring-1 ring-inset ring-amber-600/20 hover:bg-amber-100"
+              >
+                {levelBreakdown.unassignedConfirmedCount} awaiting level →
+              </Link>
+            )}
+          </div>
+        </div>
+
+        <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4 md:grid-cols-7">
+          {levelBreakdown.levels.map((item) => {
+            const barWidth =
+              levelBreakdown.maxLevelCount > 0
+                ? Math.round((item.count / levelBreakdown.maxLevelCount) * 100)
+                : 0;
+            const hasStudents = item.count > 0;
+            return (
+              <div
+                key={item.level}
+                className={`rounded-xl border p-3 transition ${
+                  hasStudents
+                    ? "border-blue-200 bg-blue-50/40"
+                    : "border-slate-200/80 bg-slate-50/60"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span
+                    className={`text-xs font-semibold ${
+                      hasStudents ? "text-blue-900" : "text-slate-500"
+                    }`}
+                  >
+                    {item.label}
+                  </span>
+                  {hasStudents && (
+                    <span className="text-[11px] font-semibold text-blue-600">
+                      {item.percent}%
+                    </span>
+                  )}
+                </div>
+                <p
+                  className={`mt-1 text-xl font-bold ${
+                    hasStudents ? "text-blue-700" : "text-slate-400"
+                  }`}
+                >
+                  {item.count}
+                </p>
+                <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200/80">
+                  <div
+                    className={`h-full rounded-full transition-all ${
+                      hasStudents ? "bg-blue-600" : "bg-transparent"
+                    }`}
+                    style={{ width: `${barWidth}%` }}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
 
       {/* Quick Jump Action Cards */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

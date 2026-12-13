@@ -5,6 +5,7 @@ import type {
   CommunicationStatus,
   DemoStatus,
   FinalOutcome,
+  StudentRecord,
 } from "@/types/database";
 
 export const APPLICATION_META: Record<
@@ -240,5 +241,103 @@ export function resolveInitialStatusFields(params: {
         ? params.cancellationCustomReason?.trim() || null
         : null,
     cancelled_at: statuses.includes("cancelled") ? now : null,
+  };
+}
+
+export const ENROLLMENT_LEVELS: readonly number[] = Array.from(
+  { length: 14 },
+  (_, index) => index + 1
+);
+
+export function formatEnrollmentLevelLabel(level: number): string {
+  return `Level ${level}`;
+}
+
+export function parseEnrollmentLevelNumber(
+  raw: string | null | undefined
+): number | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  const levelWordMatch = trimmed.match(/\blevel\s*[-:#]?\s*0*(\d{1,2})\b/i);
+  if (levelWordMatch) {
+    const parsed = Number.parseInt(levelWordMatch[1], 10);
+    if (parsed >= 1 && parsed <= 14) return parsed;
+  }
+
+  const shortPrefixMatch = trimmed.match(/^(?:l\s*)?0*(\d{1,2})(?:\b|$)/i);
+  if (shortPrefixMatch) {
+    const parsed = Number.parseInt(shortPrefixMatch[1], 10);
+    if (parsed >= 1 && parsed <= 14) return parsed;
+  }
+
+  return null;
+}
+
+export interface LevelBreakdownItem {
+  level: number;
+  label: string;
+  count: number;
+  percent: number;
+}
+
+export interface LevelBreakdownSummary {
+  confirmedTotal: number;
+  assignedTotal: number;
+  unassignedConfirmedCount: number;
+  maxLevelCount: number;
+  levels: LevelBreakdownItem[];
+}
+
+export function buildLevelBreakdown(
+  students: StudentRecord[]
+): LevelBreakdownSummary {
+  const counts = new Map<number, number>();
+  for (const level of ENROLLMENT_LEVELS) {
+    counts.set(level, 0);
+  }
+
+  let confirmedTotal = 0;
+  let assignedTotal = 0;
+  let unassignedConfirmedCount = 0;
+
+  for (const student of students) {
+    if (!student.is_confirmed) continue;
+    confirmedTotal += 1;
+
+    const levelNum = parseEnrollmentLevelNumber(
+      student.assessment_enrolled_level
+    );
+    if (levelNum !== null) {
+      counts.set(levelNum, (counts.get(levelNum) ?? 0) + 1);
+      assignedTotal += 1;
+    } else {
+      unassignedConfirmedCount += 1;
+    }
+  }
+
+  let maxLevelCount = 0;
+  for (const count of counts.values()) {
+    if (count > maxLevelCount) maxLevelCount = count;
+  }
+
+  const levels: LevelBreakdownItem[] = ENROLLMENT_LEVELS.map((level) => {
+    const count = counts.get(level) ?? 0;
+    return {
+      level,
+      label: formatEnrollmentLevelLabel(level),
+      count,
+      percent:
+        confirmedTotal > 0 ? Math.round((count / confirmedTotal) * 100) : 0,
+    };
+  });
+
+  return {
+    confirmedTotal,
+    assignedTotal,
+    unassignedConfirmedCount,
+    maxLevelCount,
+    levels,
   };
 }

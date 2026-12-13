@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { memo, useState, type FormEvent } from "react";
 import {
   BadgeCheck,
   CalendarClock,
@@ -34,7 +34,10 @@ import {
   COMMUNICATION_META,
   CONFIRM_META,
   DEMO_META,
+  ENROLLMENT_LEVELS,
+  formatEnrollmentLevelLabel,
   OUTCOME_META,
+  parseEnrollmentLevelNumber,
 } from "@/lib/query-constants";
 import { WhatsAppButton } from "@/components/crm/WhatsAppButton";
 
@@ -61,7 +64,7 @@ interface StudentCardProps {
   onEditQuery?: (queryId: string) => void;
 }
 
-export function StudentCard({
+function StudentCardInner({
   student,
   totalInQuery,
   role,
@@ -140,6 +143,11 @@ export function StudentCard({
     } finally {
       setSaving(false);
     }
+  }
+
+  function runInstantUpdate(payload: Record<string, unknown>) {
+    setLocalError(null);
+    void onUpdateStudent(student.id, payload);
   }
 
   function toggleTab(tab: Exclude<SectionTab, null>) {
@@ -281,7 +289,7 @@ export function StudentCard({
     });
   }
 
-  async function handleSetOutcome(outcome: FinalOutcome) {
+  function handleSetOutcome(outcome: FinalOutcome) {
     if (outcome === "cancelled") {
       if (student.is_confirmed) {
         setLocalError("Clear Confirm status before marking Cancelled.");
@@ -293,17 +301,17 @@ export function StudentCard({
       return;
     }
     setShowCancelForm(false);
-    await runUpdate({ final_outcome: outcome });
+    runInstantUpdate({ final_outcome: outcome });
   }
 
-  async function handleToggleConfirm() {
+  function handleToggleConfirm() {
     if (!student.is_confirmed && student.final_outcome === "cancelled") {
       setLocalError(
         "Confirm cannot be combined with Cancelled. Reset outcome first."
       );
       return;
     }
-    await runUpdate({ is_confirmed: !student.is_confirmed });
+    runInstantUpdate({ is_confirmed: !student.is_confirmed });
   }
 
   async function handleConfirmCancel(event: FormEvent) {
@@ -322,6 +330,8 @@ export function StudentCard({
       setEditingCancelInline(false);
     }
   }
+
+  const parsedSelectedLevel = parseEnrollmentLevelNumber(enrolledLevel);
 
   const appMeta = APPLICATION_META[student.application_status];
   const commMeta = COMMUNICATION_META[student.communication_status];
@@ -419,7 +429,7 @@ export function StudentCard({
             type="button"
             disabled={!canEditApplication}
             onClick={() =>
-              runUpdate({
+              runInstantUpdate({
                 application_status:
                   student.application_status === "applied" ? "not_applied" : "applied",
               })
@@ -790,9 +800,11 @@ export function StudentCard({
                   <button
                     key={opt.value}
                     type="button"
-                    disabled={!canEditComm || saving}
-                    onClick={() => runUpdate({ communication_status: opt.value })}
-                    className={`min-h-[48px] rounded-xl border px-2 py-2 text-xs font-semibold transition ${
+                    disabled={!canEditComm}
+                    onClick={() =>
+                      runInstantUpdate({ communication_status: opt.value })
+                    }
+                    className={`min-h-[48px] rounded-xl border px-2 py-2 text-xs font-semibold transition active:scale-[0.98] ${
                       student.communication_status === opt.value
                         ? "border-sky-600 bg-sky-600 text-white"
                         : "border-slate-300 bg-white text-slate-700"
@@ -881,9 +893,8 @@ export function StudentCard({
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
-                disabled={saving}
-                onClick={() => runUpdate({ assessment_status: "pending" })}
-                className={`min-h-[48px] rounded-xl border px-3 py-2 text-xs font-semibold ${
+                onClick={() => runInstantUpdate({ assessment_status: "pending" })}
+                className={`min-h-[48px] rounded-xl border px-3 py-2 text-xs font-semibold transition active:scale-[0.98] ${
                   student.assessment_status === "pending"
                     ? "border-amber-600 bg-amber-500 text-white"
                     : "border-slate-300 bg-white text-slate-700"
@@ -893,9 +904,8 @@ export function StudentCard({
               </button>
               <button
                 type="button"
-                disabled={saving}
-                onClick={() => runUpdate({ assessment_status: "none" })}
-                className={`min-h-[48px] rounded-xl border px-3 py-2 text-xs font-semibold ${
+                onClick={() => runInstantUpdate({ assessment_status: "none" })}
+                className={`min-h-[48px] rounded-xl border px-3 py-2 text-xs font-semibold transition active:scale-[0.98] ${
                   student.assessment_status === "none"
                     ? "border-slate-700 bg-slate-700 text-white"
                     : "border-slate-300 bg-white text-slate-700"
@@ -977,6 +987,34 @@ export function StudentCard({
                 placeholder="e.g., Level 2 — Tajweed Foundation"
                 className="mt-1 min-h-[48px] w-full rounded-xl border border-slate-300 px-3 text-base disabled:bg-slate-100 sm:text-sm"
               />
+              {canEditAssess && (
+                <div className="mt-2">
+                  <p className="mb-1 text-[11px] font-medium text-slate-500">
+                    Quick select Level 1–14:
+                  </p>
+                  <div className="grid grid-cols-7 gap-1.5">
+                    {ENROLLMENT_LEVELS.map((lvl) => {
+                      const active = parsedSelectedLevel === lvl;
+                      return (
+                        <button
+                          key={lvl}
+                          type="button"
+                          onClick={() =>
+                            setEnrolledLevel(formatEnrollmentLevelLabel(lvl))
+                          }
+                          className={`min-h-[34px] rounded-lg border text-xs font-semibold transition active:scale-95 ${
+                            active
+                              ? "border-emerald-600 bg-emerald-600 text-white"
+                              : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-emerald-50 hover:text-emerald-700"
+                          }`}
+                        >
+                          L{lvl}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700">
@@ -1183,9 +1221,9 @@ export function StudentCard({
 
             <button
               type="button"
-              disabled={!canEditOutcome || saving}
+              disabled={!canEditOutcome}
               onClick={() => handleSetOutcome("enrolled")}
-              className={`inline-flex min-h-[48px] items-center justify-center gap-1 rounded-xl border px-2 py-2 text-xs font-semibold transition ${
+              className={`inline-flex min-h-[48px] items-center justify-center gap-1 rounded-xl border px-2 py-2 text-xs font-semibold transition active:scale-[0.98] ${
                 student.final_outcome === "enrolled"
                   ? "border-emerald-600 bg-emerald-600 text-white"
                   : "border-slate-300 bg-white text-slate-700"
@@ -1197,9 +1235,9 @@ export function StudentCard({
 
             <button
               type="button"
-              disabled={!canEditOutcome || saving}
+              disabled={!canEditOutcome}
               onClick={() => handleSetOutcome("not_enrolled")}
-              className={`min-h-[48px] rounded-xl border px-2 py-2 text-xs font-semibold transition ${
+              className={`min-h-[48px] rounded-xl border px-2 py-2 text-xs font-semibold transition active:scale-[0.98] ${
                 student.final_outcome === "not_enrolled"
                   ? "border-orange-600 bg-orange-500 text-white"
                   : "border-slate-300 bg-white text-slate-700"
@@ -1210,7 +1248,7 @@ export function StudentCard({
 
             <button
               type="button"
-              disabled={!canEditOutcome || saving || student.is_confirmed}
+              disabled={!canEditOutcome || student.is_confirmed}
               onClick={() => handleSetOutcome("cancelled")}
               className={`inline-flex min-h-[48px] items-center justify-center gap-1 rounded-xl border px-2 py-2 text-xs font-semibold transition ${
                 student.final_outcome === "cancelled" || showCancelForm
@@ -1311,3 +1349,5 @@ export function StudentCard({
     </article>
   );
 }
+
+export const StudentCard = memo(StudentCardInner);

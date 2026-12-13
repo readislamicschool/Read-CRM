@@ -12,6 +12,7 @@ import {
   FileDown,
   FileSpreadsheet,
   Filter,
+  GraduationCap,
   Phone,
   RotateCcw,
   Search,
@@ -21,6 +22,7 @@ import type { QueryRecord, StudentRecord } from "@/types/database";
 import {
   APPLICATION_META,
   ASSESSMENT_META,
+  buildLevelBreakdown,
   CANCELLATION_REASON_LABELS,
   COMMUNICATION_META,
   CONFIRM_META,
@@ -312,6 +314,7 @@ export function ReportsManager() {
       notEnrolled,
       cancelled,
       cancellationBreakdown,
+      levelBreakdown: buildLevelBreakdown(filteredStudents),
     };
   }, [filteredStudents]);
 
@@ -451,6 +454,41 @@ export function ReportsManager() {
           `${item.percent}%`,
         ]),
         tableWidth: 160,
+        margin: { left: 14, right: 14 },
+      });
+
+      nextY = (docWithAutoTable.lastAutoTable?.finalY ?? nextY + 20) + 7;
+    }
+
+    // Confirmed Students Level-Wise Breakdown (Levels 1 to 14)
+    if (summary.levelBreakdown.assignedTotal > 0) {
+      const populatedLevels = summary.levelBreakdown.levels.filter(
+        (item) => item.count > 0
+      );
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(10);
+      doc.setTextColor(29, 78, 216); // Blue-700
+      doc.text(
+        `Confirmed Students by Level (${summary.levelBreakdown.assignedTotal} / ${summary.levelBreakdown.confirmedTotal} placed across Levels 1–14)`,
+        14,
+        nextY
+      );
+
+      autoTable(doc, {
+        startY: nextY + 3,
+        theme: "grid",
+        headStyles: {
+          fillColor: [37, 99, 235],
+          textColor: 255,
+          fontSize: 8,
+        },
+        bodyStyles: {
+          fontSize: 8,
+          textColor: [15, 23, 42],
+          halign: "center",
+        },
+        head: [populatedLevels.map((item) => item.label)],
+        body: [populatedLevels.map((item) => `${item.count} (${item.percent}%)`)],
         margin: { left: 14, right: 14 },
       });
 
@@ -865,6 +903,51 @@ export function ReportsManager() {
                 </span>
               </div>
             ))}
+          </div>
+        </section>
+      )}
+
+      {/* Level-Wise Confirmed Breakdown (Levels 1 to 14) */}
+      {summary.levelBreakdown.confirmedTotal > 0 && (
+        <section className="rounded-2xl border border-blue-200 bg-blue-50/40 p-4 shadow-2xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <GraduationCap className="h-4 w-4 text-blue-600" />
+              <h2 className="text-sm font-semibold text-blue-950">
+                Level-Wise Confirmed Enrollment (Levels 1–14)
+              </h2>
+            </div>
+            <span className="text-xs font-medium text-blue-700">
+              {summary.levelBreakdown.assignedTotal} placed ·{" "}
+              {summary.levelBreakdown.unassignedConfirmedCount} awaiting level
+            </span>
+          </div>
+
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4 md:grid-cols-7">
+            {summary.levelBreakdown.levels.map((item) => {
+              const hasStudents = item.count > 0;
+              return (
+                <div
+                  key={item.level}
+                  className={`flex items-center justify-between rounded-xl border px-3 py-2 ${
+                    hasStudents
+                      ? "border-blue-200 bg-white text-blue-950"
+                      : "border-blue-100/80 bg-white/60 text-slate-400"
+                  }`}
+                >
+                  <span className="text-xs font-semibold">{item.label}</span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-xs font-bold ${
+                      hasStudents
+                        ? "bg-blue-100 text-blue-800"
+                        : "bg-slate-100 text-slate-400"
+                    }`}
+                  >
+                    {item.count}
+                  </span>
+                </div>
+              );
+            })}
           </div>
         </section>
       )}
