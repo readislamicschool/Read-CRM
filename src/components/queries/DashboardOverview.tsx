@@ -16,7 +16,10 @@ import {
   Sparkles,
   XCircle,
 } from "lucide-react";
-import { buildLevelBreakdown } from "@/lib/query-constants";
+import {
+  buildLevelBreakdown,
+  CANCELLATION_PATHWAYS,
+} from "@/lib/query-constants";
 import { ALL_ROLES, ROLE_METADATA } from "@/lib/rbac";
 import { RoleBadge } from "@/components/crm/RoleBadge";
 import { useQueryData } from "@/components/queries/QueryDataProvider";
@@ -46,6 +49,32 @@ export function DashboardOverview() {
     () => buildLevelBreakdown(students),
     [students]
   );
+
+  const cancelledPathwayCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const p of CANCELLATION_PATHWAYS) {
+      counts.set(p.value, 0);
+    }
+    let unassigned = 0;
+    for (const s of students) {
+      if (s.final_outcome !== "cancelled") continue;
+      if (s.cancellation_pathway) {
+        counts.set(
+          s.cancellation_pathway,
+          (counts.get(s.cancellation_pathway) ?? 0) + 1
+        );
+      } else {
+        unassigned += 1;
+      }
+    }
+    return {
+      items: CANCELLATION_PATHWAYS.map((p) => ({
+        ...p,
+        count: counts.get(p.value) ?? 0,
+      })),
+      unassigned,
+    };
+  }, [students]);
 
   return (
     <div className="space-y-5">
@@ -239,6 +268,53 @@ export function DashboardOverview() {
           })}
         </div>
       </section>
+
+      {/* Cancelled Re-engagement Pathways Summary */}
+      {cancelledCount > 0 && (
+        <section className="rounded-2xl border border-rose-200 bg-rose-50/35 p-4 shadow-2xs sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <XCircle className="h-5 w-5 text-rose-600" />
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">
+                  Cancelled Re-engagement Pathways ({cancelledCount} cancelled)
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Mutually exclusive pathways assigned to re-engage cancelled students.
+                </p>
+              </div>
+            </div>
+            {cancelledPathwayCounts.unassigned > 0 && (
+              <span className="rounded-full bg-rose-100 px-3 py-1 text-xs font-semibold text-rose-800">
+                {cancelledPathwayCounts.unassigned} unassigned
+              </span>
+            )}
+          </div>
+
+          <div className="mt-3 grid gap-2.5 sm:grid-cols-3">
+            {cancelledPathwayCounts.items.map((item) => (
+              <div
+                key={item.value}
+                className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white p-3.5"
+              >
+                <div className="min-w-0">
+                  <span
+                    className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${item.badgeClass}`}
+                  >
+                    {item.label}
+                  </span>
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    {item.subtitle}
+                  </p>
+                </div>
+                <span className="text-2xl font-bold text-slate-900">
+                  {item.count}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Quick Jump Action Cards */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

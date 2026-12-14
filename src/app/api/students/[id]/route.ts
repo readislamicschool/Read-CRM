@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import { authorizeApiRequest } from "@/lib/auth";
+import { CANCELLATION_PATHWAYS } from "@/lib/query-constants";
 import type {
   ApplicationStatus,
   AssessmentStatus,
+  CancellationPathway,
   CancellationReason,
   CommunicationNote,
   CommunicationStatus,
@@ -10,6 +12,10 @@ import type {
   FinalOutcome,
   StudentRecord,
 } from "@/types/database";
+
+const VALID_CANCELLATION_PATHWAYS = new Set<CancellationPathway>(
+  CANCELLATION_PATHWAYS.map((p) => p.value)
+);
 
 const DEMO_COORD_ALLOWED_KEYS = new Set([
   "demo_status",
@@ -181,6 +187,57 @@ export async function PATCH(
     }
   }
 
+  // Validate Re-engagement Pathway & Future Joiner condition
+  const rawPathway = body.cancellation_pathway;
+  if (rawPathway !== undefined && rawPathway !== null) {
+    if (
+      typeof rawPathway !== "string" ||
+      !VALID_CANCELLATION_PATHWAYS.has(rawPathway as CancellationPathway)
+    ) {
+      return NextResponse.json(
+        { error: "Invalid cancellation re-engagement pathway" },
+        { status: 400 }
+      );
+    }
+    if (effectiveOutcome !== "cancelled") {
+      return NextResponse.json(
+        {
+          error:
+            "Re-engagement pathway can only be assigned when student outcome is Cancelled",
+        },
+        { status: 400 }
+      );
+    }
+  }
+
+  const nextPathway =
+    effectiveOutcome === "cancelled"
+      ? body.cancellation_pathway !== undefined
+        ? ((body.cancellation_pathway as CancellationPathway | null) || null)
+        : existing.cancellation_pathway
+      : null;
+
+  const nextFutureCondition =
+    nextPathway === "future_joiner"
+      ? body.future_joiner_condition !== undefined
+        ? String(body.future_joiner_condition || "").trim() || null
+        : existing.future_joiner_condition
+      : null;
+
+  if (
+    effectiveOutcome === "cancelled" &&
+    nextPathway === "future_joiner" &&
+    (!nextFutureCondition || !nextFutureCondition.trim())
+  ) {
+    return NextResponse.json(
+      {
+        error:
+          "Please enter the exact condition required for Future Joiner enrollment.",
+      },
+      { status: 400 }
+    );
+  }
+
   // Build sanitized update payload
   const updateData: Partial<StudentRecord> = {};
 
@@ -287,6 +344,8 @@ export async function PATCH(
       updateData.final_outcome = "pending";
       updateData.cancellation_reason = null;
       updateData.cancellation_custom_reason = null;
+      updateData.cancellation_pathway = null;
+      updateData.future_joiner_condition = null;
       updateData.cancelled_at = null;
     }
   }
@@ -298,6 +357,8 @@ export async function PATCH(
     } else {
       updateData.cancellation_reason = null;
       updateData.cancellation_custom_reason = null;
+      updateData.cancellation_pathway = null;
+      updateData.future_joiner_condition = null;
       updateData.cancelled_at = null;
     }
   }
@@ -314,6 +375,19 @@ export async function PATCH(
   if (body.cancellation_custom_reason !== undefined) {
     updateData.cancellation_custom_reason =
       String(body.cancellation_custom_reason || "").trim() || null;
+  }
+  if (body.cancellation_pathway !== undefined) {
+    updateData.cancellation_pathway =
+      effectiveOutcome === "cancelled" ? nextPathway : null;
+    if (updateData.cancellation_pathway !== "future_joiner") {
+      updateData.future_joiner_condition = null;
+    }
+  }
+  if (body.future_joiner_condition !== undefined) {
+    updateData.future_joiner_condition =
+      effectiveOutcome === "cancelled" && nextPathway === "future_joiner"
+        ? nextFutureCondition
+        : null;
   }
 
   const { data: updatedStudent, error: updateError } = await auth.supabase

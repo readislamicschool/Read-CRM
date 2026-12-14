@@ -11,9 +11,12 @@ import {
   Search,
   X,
 } from "lucide-react";
-import type { CancellationReason } from "@/types/database";
+import type { CancellationPathway, CancellationReason } from "@/types/database";
 import { hasPermission } from "@/lib/rbac";
-import type { InitialQueryStatus } from "@/lib/query-constants";
+import {
+  CANCELLATION_PATHWAY_LABELS,
+  type InitialQueryStatus,
+} from "@/lib/query-constants";
 import { useQueryData } from "./QueryDataProvider";
 import { EditQueryModal } from "./EditQueryModal";
 import { NewQueryModal } from "./NewQueryModal";
@@ -178,6 +181,27 @@ export function QueriesWorkspace({ mode }: QueriesWorkspaceProps) {
         if (quickFilter === "cancelled" && s.final_outcome !== "cancelled")
           return false;
         if (
+          quickFilter === "future_joiner" &&
+          (s.final_outcome !== "cancelled" ||
+            s.cancellation_pathway !== "future_joiner")
+        ) {
+          return false;
+        }
+        if (
+          quickFilter === "dirasa_stream" &&
+          (s.final_outcome !== "cancelled" ||
+            s.cancellation_pathway !== "dirasa_stream")
+        ) {
+          return false;
+        }
+        if (
+          quickFilter === "bridge_program" &&
+          (s.final_outcome !== "cancelled" ||
+            s.cancellation_pathway !== "bridge_program")
+        ) {
+          return false;
+        }
+        if (
           quickFilter === "assess_pending" &&
           s.assessment_status !== "pending" &&
           s.assessment_status !== "scheduled"
@@ -194,6 +218,9 @@ export function QueriesWorkspace({ mode }: QueriesWorkspaceProps) {
       }
 
       if (!q) return true;
+      const pathwayLabel = s.cancellation_pathway
+        ? CANCELLATION_PATHWAY_LABELS[s.cancellation_pathway].toLowerCase()
+        : "";
       return (
         s.contact_number.toLowerCase().includes(q) ||
         s.student_name.toLowerCase().includes(q) ||
@@ -201,7 +228,9 @@ export function QueriesWorkspace({ mode }: QueriesWorkspaceProps) {
         (s.remarks?.toLowerCase().includes(q) ?? false) ||
         (s.assessment_teacher_name?.toLowerCase().includes(q) ?? false) ||
         (s.assessment_enrolled_level?.toLowerCase().includes(q) ?? false) ||
-        (s.demo_teacher_name?.toLowerCase().includes(q) ?? false)
+        (s.demo_teacher_name?.toLowerCase().includes(q) ?? false) ||
+        pathwayLabel.includes(q) ||
+        (s.future_joiner_condition?.toLowerCase().includes(q) ?? false)
       );
     });
   }, [students, mode, search, quickFilter, assessmentSubTab, demoSubTab]);
@@ -215,6 +244,8 @@ export function QueriesWorkspace({ mode }: QueriesWorkspaceProps) {
     initial_statuses: InitialQueryStatus[];
     cancellation_reason?: CancellationReason | null;
     cancellation_custom_reason?: string | null;
+    cancellation_pathway?: CancellationPathway | null;
+    future_joiner_condition?: string | null;
   }) {
     setSubmitting(true);
     try {
@@ -351,6 +382,9 @@ export function QueriesWorkspace({ mode }: QueriesWorkspaceProps) {
               { key: "demo_active", label: "Demo" },
               { key: "enrolled", label: "Enrolled" },
               { key: "cancelled", label: "Cancelled" },
+              { key: "future_joiner", label: "Future Joiner" },
+              { key: "dirasa_stream", label: "Dirasa Stream" },
+              { key: "bridge_program", label: "Bridge Program" },
             ].map((chip) => (
               <button
                 key={chip.key}

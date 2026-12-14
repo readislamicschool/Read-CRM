@@ -1,6 +1,7 @@
 import type {
   ApplicationStatus,
   AssessmentStatus,
+  CancellationPathway,
   CancellationReason,
   CommunicationStatus,
   DemoStatus,
@@ -132,6 +133,48 @@ export const CANCELLATION_REASON_LABELS: Record<CancellationReason, string> =
     string
   >;
 
+export const CANCELLATION_PATHWAYS: Array<{
+  value: CancellationPathway;
+  label: string;
+  subtitle: string;
+  badgeClass: string;
+  activeButtonClass: string;
+}> = [
+  {
+    value: "future_joiner",
+    label: "Future Joiner",
+    subtitle: "May join later once specific condition is resolved (e.g., fee discount, timing)",
+    badgeClass: "bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-600/25",
+    activeButtonClass: "border-amber-600 bg-amber-50 text-amber-900 ring-1 ring-amber-500/30",
+  },
+  {
+    value: "dirasa_stream",
+    label: "Dirasa Stream",
+    subtitle: "Transitioning to the 1-on-1 stream",
+    badgeClass: "bg-indigo-50 text-indigo-800 ring-1 ring-inset ring-indigo-600/25",
+    activeButtonClass: "border-indigo-600 bg-indigo-50 text-indigo-900 ring-1 ring-indigo-500/30",
+  },
+  {
+    value: "bridge_program",
+    label: "Bridge Program",
+    subtitle: "Moving to the parallel bridge course",
+    badgeClass: "bg-teal-50 text-teal-800 ring-1 ring-inset ring-teal-600/25",
+    activeButtonClass: "border-teal-600 bg-teal-50 text-teal-900 ring-1 ring-teal-500/30",
+  },
+];
+
+export const CANCELLATION_PATHWAY_META: Record<
+  CancellationPathway,
+  (typeof CANCELLATION_PATHWAYS)[number]
+> = Object.fromEntries(
+  CANCELLATION_PATHWAYS.map((item) => [item.value, item])
+) as Record<CancellationPathway, (typeof CANCELLATION_PATHWAYS)[number]>;
+
+export const CANCELLATION_PATHWAY_LABELS: Record<CancellationPathway, string> =
+  Object.fromEntries(
+    CANCELLATION_PATHWAYS.map((item) => [item.value, item.label])
+  ) as Record<CancellationPathway, string>;
+
 export type InitialQueryStatus =
   | "not_applied"
   | "applied"
@@ -199,6 +242,8 @@ export function resolveInitialStatusFields(params: {
   initialStatuses?: InitialQueryStatus[];
   cancellationReason?: CancellationReason | null;
   cancellationCustomReason?: string | null;
+  cancellationPathway?: CancellationPathway | null;
+  futureJoinerCondition?: string | null;
   nowIso?: string;
 }): {
   application_status: ApplicationStatus;
@@ -210,10 +255,14 @@ export function resolveInitialStatusFields(params: {
   final_outcome: FinalOutcome;
   cancellation_reason: CancellationReason | null;
   cancellation_custom_reason: string | null;
+  cancellation_pathway: CancellationPathway | null;
+  future_joiner_condition: string | null;
   cancelled_at: string | null;
 } {
   const statuses = params.initialStatuses ?? [];
   const now = params.nowIso ?? new Date().toISOString();
+  const isCancelled = statuses.includes("cancelled");
+  const pathway = isCancelled ? params.cancellationPathway ?? null : null;
 
   return {
     application_status: statuses.includes("applied") ? "applied" : "not_applied",
@@ -225,23 +274,47 @@ export function resolveInitialStatusFields(params: {
       : "none",
     demo_status: statuses.includes("requested_demo") ? "requested" : "none",
     demo_requested_at: statuses.includes("requested_demo") ? now : null,
-    is_confirmed: statuses.includes("confirm") && !statuses.includes("cancelled"),
+    is_confirmed: statuses.includes("confirm") && !isCancelled,
     final_outcome: statuses.includes("enrolled")
       ? "enrolled"
       : statuses.includes("not_enrolled")
       ? "not_enrolled"
-      : statuses.includes("cancelled")
+      : isCancelled
       ? "cancelled"
       : "pending",
-    cancellation_reason: statuses.includes("cancelled")
+    cancellation_reason: isCancelled
       ? params.cancellationReason ?? null
       : null,
     cancellation_custom_reason:
-      statuses.includes("cancelled") && params.cancellationReason === "other"
+      isCancelled && params.cancellationReason === "other"
         ? params.cancellationCustomReason?.trim() || null
         : null,
-    cancelled_at: statuses.includes("cancelled") ? now : null,
+    cancellation_pathway: pathway,
+    future_joiner_condition:
+      isCancelled && pathway === "future_joiner"
+        ? params.futureJoinerCondition?.trim() || null
+        : null,
+    cancelled_at: isCancelled ? now : null,
   };
+}
+
+export function formatCancellationPathwayDetail(
+  student: Pick<
+    StudentRecord,
+    "final_outcome" | "cancellation_pathway" | "future_joiner_condition"
+  >
+): string {
+  if (student.final_outcome !== "cancelled" || !student.cancellation_pathway) {
+    return "—";
+  }
+  const label = CANCELLATION_PATHWAY_LABELS[student.cancellation_pathway];
+  if (
+    student.cancellation_pathway === "future_joiner" &&
+    student.future_joiner_condition?.trim()
+  ) {
+    return `${label}: ${student.future_joiner_condition.trim()}`;
+  }
+  return label;
 }
 
 export const ENROLLMENT_LEVELS: readonly number[] = Array.from(

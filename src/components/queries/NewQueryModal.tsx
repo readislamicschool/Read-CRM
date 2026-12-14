@@ -2,13 +2,14 @@
 
 import { useState, type FormEvent } from "react";
 import { Check, Phone, Plus, Send, Users, X } from "lucide-react";
-import type { CancellationReason } from "@/types/database";
+import type { CancellationPathway, CancellationReason } from "@/types/database";
 import {
   CANCELLATION_REASONS,
   getConflictingInitialStatuses,
   INITIAL_STATUS_OPTIONS,
   type InitialQueryStatus,
 } from "@/lib/query-constants";
+import { CancellationPathwaySelector } from "./CancellationPathwaySelector";
 
 interface NewQueryModalProps {
   open: boolean;
@@ -22,6 +23,8 @@ interface NewQueryModalProps {
     initial_statuses: InitialQueryStatus[];
     cancellation_reason?: CancellationReason | null;
     cancellation_custom_reason?: string | null;
+    cancellation_pathway?: CancellationPathway | null;
+    future_joiner_condition?: string | null;
   }) => Promise<void>;
   submitting: boolean;
 }
@@ -44,6 +47,9 @@ export function NewQueryModal({
     CancellationReason | ""
   >("");
   const [cancellationCustomReason, setCancellationCustomReason] = useState("");
+  const [cancellationPathway, setCancellationPathway] =
+    useState<CancellationPathway | null>(null);
+  const [futureJoinerCondition, setFutureJoinerCondition] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   if (!open) return null;
@@ -82,6 +88,8 @@ export function NewQueryModal({
         if (status === "cancelled") {
           setCancellationReason("");
           setCancellationCustomReason("");
+          setCancellationPathway(null);
+          setFutureJoinerCondition("");
         }
         return next;
       }
@@ -91,6 +99,8 @@ export function NewQueryModal({
       if (conflicts.includes("cancelled")) {
         setCancellationReason("");
         setCancellationCustomReason("");
+        setCancellationPathway(null);
+        setFutureJoinerCondition("");
       }
       return [...filtered, status];
     });
@@ -115,6 +125,17 @@ export function NewQueryModal({
       return;
     }
 
+    if (
+      isCancelledSelected &&
+      cancellationPathway === "future_joiner" &&
+      !futureJoinerCondition.trim()
+    ) {
+      setError(
+        "Please enter the exact condition required for Future Joiner enrollment."
+      );
+      return;
+    }
+
     setError(null);
     await onCreate({
       contact_number: cleanedPhone,
@@ -131,6 +152,14 @@ export function NewQueryModal({
               ? cancellationCustomReason.trim()
               : null,
         }),
+      ...(isCancelledSelected &&
+        cancellationPathway && {
+          cancellation_pathway: cancellationPathway,
+          future_joiner_condition:
+            cancellationPathway === "future_joiner"
+              ? futureJoinerCondition.trim()
+              : null,
+        }),
     });
 
     setContactNumber("");
@@ -141,6 +170,8 @@ export function NewQueryModal({
     setSelectedStatuses(["not_applied"]);
     setCancellationReason("");
     setCancellationCustomReason("");
+    setCancellationPathway(null);
+    setFutureJoinerCondition("");
   }
 
   return (
@@ -384,6 +415,19 @@ export function NewQueryModal({
                   />
                 </div>
               )}
+
+              <CancellationPathwaySelector
+                idPrefix="new-query"
+                selectedPathway={cancellationPathway}
+                futureJoinerCondition={futureJoinerCondition}
+                onSelectPathway={(next) => {
+                  setCancellationPathway(next);
+                  if (next !== "future_joiner") {
+                    setFutureJoinerCondition("");
+                  }
+                }}
+                onChangeCondition={setFutureJoinerCondition}
+              />
             </div>
           )}
 

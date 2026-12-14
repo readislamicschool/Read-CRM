@@ -12,6 +12,7 @@ import {
 } from "react";
 import type {
   AppRole,
+  CancellationPathway,
   CancellationReason,
   QueryRecord,
   StudentRecord,
@@ -38,6 +39,8 @@ export interface CreateQueryPayload {
   initial_statuses: InitialQueryStatus[];
   cancellation_reason?: CancellationReason | null;
   cancellation_custom_reason?: string | null;
+  cancellation_pathway?: CancellationPathway | null;
+  future_joiner_condition?: string | null;
 }
 
 export interface UpdateQueryPayload {
@@ -177,6 +180,8 @@ function applyOptimisticStudentPatch(
       updated.final_outcome = "pending";
       updated.cancellation_reason = null;
       updated.cancellation_custom_reason = null;
+      updated.cancellation_pathway = null;
+      updated.future_joiner_condition = null;
       updated.cancelled_at = null;
     }
   }
@@ -190,6 +195,8 @@ function applyOptimisticStudentPatch(
     } else {
       updated.cancellation_reason = null;
       updated.cancellation_custom_reason = null;
+      updated.cancellation_pathway = null;
+      updated.future_joiner_condition = null;
       updated.cancelled_at = null;
     }
   }
@@ -208,6 +215,22 @@ function applyOptimisticStudentPatch(
   if (payload.cancellation_custom_reason !== undefined) {
     updated.cancellation_custom_reason =
       (payload.cancellation_custom_reason as string | null) ?? null;
+  }
+  if (payload.cancellation_pathway !== undefined) {
+    updated.cancellation_pathway =
+      updated.final_outcome === "cancelled"
+        ? ((payload.cancellation_pathway as CancellationPathway | null) ?? null)
+        : null;
+    if (updated.cancellation_pathway !== "future_joiner") {
+      updated.future_joiner_condition = null;
+    }
+  }
+  if (payload.future_joiner_condition !== undefined) {
+    updated.future_joiner_condition =
+      updated.final_outcome === "cancelled" &&
+      updated.cancellation_pathway === "future_joiner"
+        ? String(payload.future_joiner_condition || "").trim() || null
+        : null;
   }
 
   return updated;
@@ -395,6 +418,8 @@ export function QueryDataProvider({
           initialStatuses: payload.initial_statuses,
           cancellationReason: payload.cancellation_reason,
           cancellationCustomReason: payload.cancellation_custom_reason,
+          cancellationPathway: payload.cancellation_pathway,
+          futureJoinerCondition: payload.future_joiner_condition,
           nowIso: now,
         });
 
@@ -558,6 +583,8 @@ export function QueryDataProvider({
             final_outcome: "pending",
             cancellation_reason: null,
             cancellation_custom_reason: null,
+            cancellation_pathway: null,
+            future_joiner_condition: null,
             cancelled_at: null,
             created_at: now,
             updated_at: now,

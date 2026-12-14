@@ -23,10 +23,14 @@ import {
   APPLICATION_META,
   ASSESSMENT_META,
   buildLevelBreakdown,
+  CANCELLATION_PATHWAYS,
+  CANCELLATION_PATHWAY_LABELS,
+  CANCELLATION_PATHWAY_META,
   CANCELLATION_REASON_LABELS,
   COMMUNICATION_META,
   CONFIRM_META,
   DEMO_META,
+  formatCancellationPathwayDetail,
   OUTCOME_META,
 } from "@/lib/query-constants";
 import { ROLE_METADATA } from "@/lib/rbac";
@@ -47,7 +51,10 @@ export type ReportStatusFilter =
   | "demo_finished"
   | "enrolled"
   | "not_enrolled"
-  | "cancelled";
+  | "cancelled"
+  | "future_joiner"
+  | "dirasa_stream"
+  | "bridge_program";
 
 const REPORT_STATUS_OPTIONS: Array<{ value: ReportStatusFilter; label: string }> = [
   { value: "all", label: "All Statuses" },
@@ -63,7 +70,10 @@ const REPORT_STATUS_OPTIONS: Array<{ value: ReportStatusFilter; label: string }>
   { value: "demo_finished", label: "Demo Finished" },
   { value: "enrolled", label: "Enrolled" },
   { value: "not_enrolled", label: "Not Enrolled" },
-  { value: "cancelled", label: "Cancelled" },
+  { value: "cancelled", label: "Cancelled (All)" },
+  { value: "future_joiner", label: "Cancelled — Future Joiner" },
+  { value: "dirasa_stream", label: "Cancelled — Dirasa Stream" },
+  { value: "bridge_program", label: "Cancelled — Bridge Program" },
 ];
 
 const QUICK_STATUS_CHIPS: Array<{ value: ReportStatusFilter; label: string }> = [
@@ -76,6 +86,9 @@ const QUICK_STATUS_CHIPS: Array<{ value: ReportStatusFilter; label: string }> = 
   { value: "requested_demo", label: "Requested Demo" },
   { value: "enrolled", label: "Enrolled" },
   { value: "cancelled", label: "Cancelled" },
+  { value: "future_joiner", label: "Future Joiner" },
+  { value: "dirasa_stream", label: "Dirasa Stream" },
+  { value: "bridge_program", label: "Bridge Program" },
 ];
 
 function matchesStatusFilter(student: StudentRecord, filter: ReportStatusFilter): boolean {
@@ -108,20 +121,35 @@ function matchesStatusFilter(student: StudentRecord, filter: ReportStatusFilter)
       return student.final_outcome === "not_enrolled";
     case "cancelled":
       return student.final_outcome === "cancelled";
+    case "future_joiner":
+      return (
+        student.final_outcome === "cancelled" &&
+        student.cancellation_pathway === "future_joiner"
+      );
+    case "dirasa_stream":
+      return (
+        student.final_outcome === "cancelled" &&
+        student.cancellation_pathway === "dirasa_stream"
+      );
+    case "bridge_program":
+      return (
+        student.final_outcome === "cancelled" &&
+        student.cancellation_pathway === "bridge_program"
+      );
   }
 }
 
 function formatCancellationDetail(student: StudentRecord): string {
   if (student.final_outcome !== "cancelled") return "—";
-  if (!student.cancellation_reason) return "Cancelled (No reason recorded)";
-  const baseLabel = CANCELLATION_REASON_LABELS[student.cancellation_reason];
-  if (
-    student.cancellation_reason === "other" &&
-    student.cancellation_custom_reason?.trim()
-  ) {
-    return `${baseLabel}: ${student.cancellation_custom_reason.trim()}`;
-  }
-  return baseLabel;
+  const reasonText = student.cancellation_reason
+    ? student.cancellation_reason === "other" &&
+      student.cancellation_custom_reason?.trim()
+      ? `${CANCELLATION_REASON_LABELS[student.cancellation_reason]}: ${student.cancellation_custom_reason.trim()}`
+      : CANCELLATION_REASON_LABELS[student.cancellation_reason]
+    : "No reason recorded";
+
+  if (!student.cancellation_pathway) return reasonText;
+  return `${reasonText} | Pathway: ${formatCancellationPathwayDetail(student)}`;
 }
 
 function formatAssessmentDetail(student: StudentRecord): string {
@@ -245,6 +273,10 @@ export function ReportsManager() {
             ? CANCELLATION_REASON_LABELS[student.cancellation_reason]
             : "",
           student.cancellation_custom_reason ?? "",
+          student.cancellation_pathway
+            ? CANCELLATION_PATHWAY_LABELS[student.cancellation_pathway]
+            : "",
+          student.future_joiner_condition ?? "",
           student.is_confirmed ? "confirmed confirm" : "",
         ]
           .join(" ")
@@ -300,6 +332,32 @@ export function ReportsManager() {
       }))
       .sort((a, b) => b.count - a.count);
 
+    const pathwayCounts = new Map<string, number>();
+    for (const p of CANCELLATION_PATHWAYS) {
+      pathwayCounts.set(p.value, 0);
+    }
+    let unassignedPathways = 0;
+    for (const student of filteredStudents) {
+      if (student.final_outcome !== "cancelled") continue;
+      if (student.cancellation_pathway) {
+        pathwayCounts.set(
+          student.cancellation_pathway,
+          (pathwayCounts.get(student.cancellation_pathway) ?? 0) + 1
+        );
+      } else {
+        unassignedPathways += 1;
+      }
+    }
+
+    const pathwayBreakdown = CANCELLATION_PATHWAYS.map((p) => {
+      const count = pathwayCounts.get(p.value) ?? 0;
+      return {
+        ...p,
+        count,
+        percent: cancelled > 0 ? Math.round((count / cancelled) * 100) : 0,
+      };
+    });
+
     return {
       total,
       confirmed,
@@ -314,6 +372,8 @@ export function ReportsManager() {
       notEnrolled,
       cancelled,
       cancellationBreakdown,
+      pathwayBreakdown,
+      unassignedPathways,
       levelBreakdown: buildLevelBreakdown(filteredStudents),
     };
   }, [filteredStudents]);
@@ -458,6 +518,53 @@ export function ReportsManager() {
       });
 
       nextY = (docWithAutoTable.lastAutoTable?.finalY ?? nextY + 20) + 7;
+
+      // Cancelled Re-engagement Pathways Breakdown
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(10);
+      doc.setTextColor(15, 23, 42);
+      doc.text("Cancelled Re-engagement Pathways", 14, nextY);
+
+      autoTable(doc, {
+        startY: nextY + 3,
+        theme: "striped",
+        headStyles: {
+          fillColor: [51, 65, 85],
+          textColor: 255,
+          fontSize: 8,
+        },
+        bodyStyles: {
+          fontSize: 8,
+          textColor: [15, 23, 42],
+        },
+        head: [["Pathway", "Student Count", "Share of Cancellations"]],
+        body: [
+          ...summary.pathwayBreakdown.map((item) => [
+            item.label,
+            String(item.count),
+            `${item.percent}%`,
+          ]),
+          ...(summary.unassignedPathways > 0
+            ? [
+                [
+                  "Unassigned",
+                  String(summary.unassignedPathways),
+                  `${
+                    summary.cancelled > 0
+                      ? Math.round(
+                          (summary.unassignedPathways / summary.cancelled) * 100
+                        )
+                      : 0
+                  }%`,
+                ],
+              ]
+            : []),
+        ],
+        tableWidth: 160,
+        margin: { left: 14, right: 14 },
+      });
+
+      nextY = (docWithAutoTable.lastAutoTable?.finalY ?? nextY + 20) + 7;
     }
 
     // Confirmed Students Level-Wise Breakdown (Levels 1 to 14)
@@ -537,7 +644,7 @@ export function ReportsManager() {
           "Assessment",
           "Demo",
           "Outcome",
-          "Cancellation Reason",
+          "Cancellation & Re-Engagement",
           "Notes / Feedback",
         ],
       ],
@@ -590,6 +697,8 @@ export function ReportsManager() {
       "Final Outcome",
       "Cancellation Reason",
       "Custom Cancellation Reason",
+      "Re-Engagement Pathway",
+      "Future Joiner Condition",
       "Cancelled At",
       "Query Created At",
     ];
@@ -618,6 +727,10 @@ export function ReportsManager() {
         OUTCOME_META[s.final_outcome].label,
         s.cancellation_reason ? CANCELLATION_REASON_LABELS[s.cancellation_reason] : "",
         s.cancellation_custom_reason ?? "",
+        s.cancellation_pathway ? CANCELLATION_PATHWAY_LABELS[s.cancellation_pathway] : "",
+        s.cancellation_pathway === "future_joiner"
+          ? s.future_joiner_condition ?? ""
+          : "",
         s.cancelled_at ?? "",
         s.created_at,
       ]
@@ -904,6 +1017,36 @@ export function ReportsManager() {
               </div>
             ))}
           </div>
+
+          <div className="mt-4 border-t border-rose-200/70 pt-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-rose-900">
+                Re-engagement Pathways
+              </p>
+              {summary.unassignedPathways > 0 && (
+                <span className="text-[11px] font-medium text-rose-700">
+                  {summary.unassignedPathways} unassigned
+                </span>
+              )}
+            </div>
+            <div className="mt-2 grid gap-2 sm:grid-cols-3">
+              {summary.pathwayBreakdown.map((item) => (
+                <div
+                  key={item.value}
+                  className="flex items-center justify-between rounded-xl border border-rose-200/80 bg-white px-3.5 py-2.5"
+                >
+                  <span
+                    className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${item.badgeClass}`}
+                  >
+                    {item.label}
+                  </span>
+                  <span className="text-xs font-bold text-slate-900">
+                    {item.count} ({item.percent}%)
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
         </section>
       )}
 
@@ -1036,6 +1179,22 @@ export function ReportsManager() {
                         {DEMO_META[student.demo_status].label}
                       </span>
                     )}
+                    {student.final_outcome === "cancelled" &&
+                      student.cancellation_pathway && (
+                        <span
+                          className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                            CANCELLATION_PATHWAY_META[
+                              student.cancellation_pathway
+                            ].badgeClass
+                          }`}
+                        >
+                          {
+                            CANCELLATION_PATHWAY_META[
+                              student.cancellation_pathway
+                            ].label
+                          }
+                        </span>
+                      )}
                   </div>
 
                   <div className="space-y-1 rounded-xl bg-slate-50 p-2.5 text-xs text-slate-600">
@@ -1052,8 +1211,8 @@ export function ReportsManager() {
                       </p>
                     )}
                     {student.final_outcome === "cancelled" && (
-                      <p className="text-rose-700">
-                        <strong>Cancellation Reason:</strong>{" "}
+                      <p className="whitespace-normal break-words text-rose-700">
+                        <strong>Cancellation &amp; Pathway:</strong>{" "}
                         {formatCancellationDetail(student)}
                       </p>
                     )}
@@ -1090,7 +1249,7 @@ export function ReportsManager() {
                       <th className="px-3.5 py-3">Assessment</th>
                       <th className="px-3.5 py-3">Demo</th>
                       <th className="px-3.5 py-3">Outcome</th>
-                      <th className="px-3.5 py-3">Cancellation Reason</th>
+                      <th className="px-3.5 py-3">Cancellation &amp; Pathway</th>
                       <th className="px-3.5 py-3">Notes &amp; Feedback</th>
                       <th className="px-3.5 py-3">Created</th>
                     </tr>
@@ -1153,9 +1312,9 @@ export function ReportsManager() {
                             </span>
                           </div>
                         </td>
-                        <td className="px-3.5 py-3">
+                        <td className="max-w-[240px] px-3.5 py-3">
                           {student.final_outcome === "cancelled" ? (
-                            <span className="font-medium text-rose-700">
+                            <span className="whitespace-normal break-words font-medium text-rose-700">
                               {formatCancellationDetail(student)}
                             </span>
                           ) : (

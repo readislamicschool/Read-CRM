@@ -31,6 +31,11 @@ export type CancellationReason =
   | "demo_dissatisfaction"
   | "other";
 
+export type CancellationPathway =
+  | "future_joiner"
+  | "dirasa_stream"
+  | "bridge_program";
+
 export type Profile = {
   id: string;
   email: string;
@@ -89,6 +94,8 @@ export type StudentRecord = {
   final_outcome: FinalOutcome;
   cancellation_reason: CancellationReason | null;
   cancellation_custom_reason: string | null;
+  cancellation_pathway: CancellationPathway | null;
+  future_joiner_condition: string | null;
   cancelled_at: string | null;
   created_at: string;
   updated_at: string;

@@ -20,6 +20,7 @@ import {
 import type {
   AppRole,
   AssessmentStatus,
+  CancellationPathway,
   CancellationReason,
   CommunicationStatus,
   FinalOutcome,
@@ -29,6 +30,7 @@ import { hasPermission } from "@/lib/rbac";
 import {
   APPLICATION_META,
   ASSESSMENT_META,
+  CANCELLATION_PATHWAY_META,
   CANCELLATION_REASONS,
   CANCELLATION_REASON_LABELS,
   COMMUNICATION_META,
@@ -40,6 +42,7 @@ import {
   parseEnrollmentLevelNumber,
 } from "@/lib/query-constants";
 import { WhatsAppButton } from "@/components/crm/WhatsAppButton";
+import { CancellationPathwaySelector } from "./CancellationPathwaySelector";
 
 type SectionTab = "comm" | "assess" | "demo" | "outcome" | null;
 
@@ -124,6 +127,12 @@ function StudentCardInner({
   const [cancelCustom, setCancelCustom] = useState(
     student.cancellation_custom_reason ?? ""
   );
+  const [cancelPathway, setCancelPathway] = useState<CancellationPathway | null>(
+    student.cancellation_pathway ?? null
+  );
+  const [futureCondition, setFutureCondition] = useState(
+    student.future_joiner_condition ?? ""
+  );
 
   const canEditApplication = hasPermission(role, "students:update_application");
   const canEditComm = hasPermission(role, "students:update_communication");
@@ -158,6 +167,8 @@ function StudentCardInner({
     if (tab === "outcome") {
       setCancelReason(student.cancellation_reason ?? "high_fees");
       setCancelCustom(student.cancellation_custom_reason ?? "");
+      setCancelPathway(student.cancellation_pathway ?? null);
+      setFutureCondition(student.future_joiner_condition ?? "");
     }
     setActiveTab(tab);
   }
@@ -187,6 +198,8 @@ function StudentCardInner({
       if (next) {
         setCancelReason(student.cancellation_reason ?? "high_fees");
         setCancelCustom(student.cancellation_custom_reason ?? "");
+        setCancelPathway(student.cancellation_pathway ?? null);
+        setFutureCondition(student.future_joiner_condition ?? "");
         setEditingCancelInline(!student.cancellation_reason && canEditOutcome);
       } else {
         setEditingCancelInline(false);
@@ -222,6 +235,8 @@ function StudentCardInner({
     setLocalError(null);
     setCancelReason(student.cancellation_reason ?? "high_fees");
     setCancelCustom(student.cancellation_custom_reason ?? "");
+    setCancelPathway(student.cancellation_pathway ?? null);
+    setFutureCondition(student.future_joiner_condition ?? "");
     setShowCancelReasonSection(true);
     setEditingCancelInline(true);
   }
@@ -297,6 +312,8 @@ function StudentCardInner({
       }
       setCancelReason(student.cancellation_reason ?? "high_fees");
       setCancelCustom(student.cancellation_custom_reason ?? "");
+      setCancelPathway(student.cancellation_pathway ?? null);
+      setFutureCondition(student.future_joiner_condition ?? "");
       setShowCancelForm(true);
       return;
     }
@@ -320,11 +337,20 @@ function StudentCardInner({
       setLocalError("Please enter the custom cancellation reason.");
       return;
     }
+    if (cancelPathway === "future_joiner" && !futureCondition.trim()) {
+      setLocalError(
+        "Please enter the exact condition required for Future Joiner enrollment."
+      );
+      return;
+    }
     const ok = await runUpdate({
       final_outcome: "cancelled",
       cancellation_reason: cancelReason,
       cancellation_custom_reason:
         cancelReason === "other" ? cancelCustom.trim() : null,
+      cancellation_pathway: cancelPathway,
+      future_joiner_condition:
+        cancelPathway === "future_joiner" ? futureCondition.trim() : null,
     });
     if (ok) {
       setEditingCancelInline(false);
@@ -407,6 +433,20 @@ function StudentCardInner({
                 {outcomeMeta.label}
               </span>
             )}
+            {student.final_outcome === "cancelled" &&
+              student.cancellation_pathway && (
+                <span
+                  className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                    CANCELLATION_PATHWAY_META[student.cancellation_pathway]
+                      .badgeClass
+                  }`}
+                >
+                  {
+                    CANCELLATION_PATHWAY_META[student.cancellation_pathway]
+                      .label
+                  }
+                </span>
+              )}
           </div>
         </div>
 
@@ -494,8 +534,8 @@ function StudentCardInner({
               <XCircle className="h-3.5 w-3.5 shrink-0 text-rose-600" />
               <span>
                 {canEditOutcome
-                  ? "Edit Cancellation Reason"
-                  : "View Cancellation Reason"}
+                  ? "Edit Cancellation Details"
+                  : "View Cancellation Details"}
               </span>
               <span
                 aria-label={
@@ -576,14 +616,14 @@ function StudentCardInner({
         </div>
       )}
 
-      {/* Full-Width Expanded Cancellation Reason Box */}
+      {/* Full-Width Expanded Cancellation Details Box */}
       {showCancelReasonSection && student.final_outcome === "cancelled" && (
         <div className="mt-2.5 w-full rounded-xl border border-rose-200 bg-rose-50/60 p-3.5">
           {editingCancelInline && canEditOutcome ? (
             <form onSubmit={handleConfirmCancel} className="w-full space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <label className="text-[11px] font-bold uppercase tracking-wide text-rose-800">
-                  Edit Cancellation Reason
+                  Edit Cancellation &amp; Re-engagement Pathway
                 </label>
               </div>
               <select
@@ -611,13 +651,26 @@ function StudentCardInner({
                 />
               )}
 
+              <CancellationPathwaySelector
+                idPrefix={`inline-${student.id}`}
+                selectedPathway={cancelPathway}
+                futureJoinerCondition={futureCondition}
+                onSelectPathway={(next) => {
+                  setCancelPathway(next);
+                  if (next !== "future_joiner") {
+                    setFutureCondition("");
+                  }
+                }}
+                onChangeCondition={setFutureCondition}
+              />
+
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="submit"
                   disabled={saving}
                   className="min-h-[42px] rounded-xl bg-rose-600 px-4 text-xs font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
                 >
-                  Update Reason
+                  Save Cancellation Details
                 </button>
                 <button
                   type="button"
@@ -629,10 +682,10 @@ function StudentCardInner({
               </div>
             </form>
           ) : (
-            <div className="w-full">
+            <div className="w-full space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-bold uppercase tracking-wide text-rose-800">
-                  Cancellation Reason
+                  Cancellation Details
                 </span>
                 {canEditOutcome && (
                   <button
@@ -645,9 +698,44 @@ function StudentCardInner({
                   </button>
                 )}
               </div>
-              <p className="mt-1.5 w-full whitespace-normal break-words text-xs leading-relaxed text-rose-900 sm:text-sm">
+              <p className="w-full whitespace-normal break-words text-xs leading-relaxed text-rose-900 sm:text-sm">
+                <strong className="font-semibold">Reason:</strong>{" "}
                 {formattedCancelReason}
               </p>
+
+              <div className="w-full rounded-lg border border-rose-200/70 bg-white/80 p-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wide text-slate-600">
+                    Re-engagement Pathway:
+                  </span>
+                  {student.cancellation_pathway ? (
+                    <span
+                      className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                        CANCELLATION_PATHWAY_META[student.cancellation_pathway]
+                          .badgeClass
+                      }`}
+                    >
+                      {
+                        CANCELLATION_PATHWAY_META[student.cancellation_pathway]
+                          .label
+                      }
+                    </span>
+                  ) : (
+                    <span className="text-xs text-slate-500">
+                      None assigned yet
+                    </span>
+                  )}
+                </div>
+                {student.cancellation_pathway === "future_joiner" && (
+                  <p className="mt-1.5 w-full whitespace-normal break-words text-xs leading-relaxed text-amber-900">
+                    <strong className="font-semibold">
+                      Condition Required:
+                    </strong>{" "}
+                    {student.future_joiner_condition?.trim() ||
+                      "No condition logged"}
+                  </p>
+                )}
+              </div>
             </div>
           )}
         </div>
@@ -665,6 +753,8 @@ function StudentCardInner({
                 setCommRemarksDraft(student.remarks ?? "");
                 setCancelReason(student.cancellation_reason ?? "high_fees");
                 setCancelCustom(student.cancellation_custom_reason ?? "");
+                setCancelPathway(student.cancellation_pathway ?? null);
+                setFutureCondition(student.future_joiner_condition ?? "");
               }
               return next;
             });
@@ -1329,6 +1419,20 @@ function StudentCardInner({
                 </div>
               )}
 
+              <CancellationPathwaySelector
+                idPrefix={`outcome-${student.id}`}
+                selectedPathway={cancelPathway}
+                futureJoinerCondition={futureCondition}
+                disabled={!canEditOutcome}
+                onSelectPathway={(next) => {
+                  setCancelPathway(next);
+                  if (next !== "future_joiner") {
+                    setFutureCondition("");
+                  }
+                }}
+                onChangeCondition={setFutureCondition}
+              />
+
               {canEditOutcome && (
                 <button
                   type="submit"
@@ -1336,7 +1440,7 @@ function StudentCardInner({
                   className="min-h-[48px] w-full rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
                 >
                   {student.final_outcome === "cancelled"
-                    ? "Update Cancellation Reason"
+                    ? "Update Cancellation Details"
                     : "Save Cancellation"}
                 </button>
               )}

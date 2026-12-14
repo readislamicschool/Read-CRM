@@ -1,15 +1,20 @@
 import { NextResponse } from "next/server";
 import { authorizeApiRequest } from "@/lib/auth";
 import {
+  CANCELLATION_PATHWAYS,
   INITIAL_STATUS_OPTIONS,
   resolveInitialStatusFields,
   validateInitialStatuses,
   type InitialQueryStatus,
 } from "@/lib/query-constants";
-import type { CancellationReason } from "@/types/database";
+import type { CancellationPathway, CancellationReason } from "@/types/database";
 
 const VALID_INITIAL_STATUSES = new Set<InitialQueryStatus>(
   INITIAL_STATUS_OPTIONS.map((opt) => opt.value)
+);
+
+const VALID_CANCELLATION_PATHWAYS = new Set<CancellationPathway>(
+  CANCELLATION_PATHWAYS.map((p) => p.value)
 );
 
 export async function GET() {
@@ -62,6 +67,8 @@ export async function POST(request: Request) {
     initial_status?: InitialQueryStatus;
     cancellation_reason?: CancellationReason | null;
     cancellation_custom_reason?: string | null;
+    cancellation_pathway?: CancellationPathway | null;
+    future_joiner_condition?: string | null;
   } | null;
 
   const contactNumber = body?.contact_number?.trim() ?? "";
@@ -100,12 +107,39 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: conflictError }, { status: 400 });
   }
 
+  const rawPathway = body?.cancellation_pathway ?? null;
+  if (rawPathway !== null) {
+    if (!VALID_CANCELLATION_PATHWAYS.has(rawPathway)) {
+      return NextResponse.json(
+        { error: `Invalid cancellation pathway: ${rawPathway}` },
+        { status: 400 }
+      );
+    }
+    if (!rawStatuses.includes("cancelled")) {
+      return NextResponse.json(
+        { error: "Re-engagement pathway requires 'Cancelled' status." },
+        { status: 400 }
+      );
+    }
+    if (
+      rawPathway === "future_joiner" &&
+      !body?.future_joiner_condition?.trim()
+    ) {
+      return NextResponse.json(
+        { error: "Please log the required condition for Future Joiner." },
+        { status: 400 }
+      );
+    }
+  }
+
   const remarks = body?.remarks?.trim() || null;
 
   const statusFields = resolveInitialStatusFields({
     initialStatuses: rawStatuses,
     cancellationReason: body?.cancellation_reason ?? null,
     cancellationCustomReason: body?.cancellation_custom_reason ?? null,
+    cancellationPathway: rawPathway,
+    futureJoinerCondition: body?.future_joiner_condition ?? null,
   });
 
   const { data: queryRow, error: queryError } = await auth.supabase
